@@ -61,6 +61,10 @@ Resource-group access does not imply subscription-level Service Health access, a
 access does not imply access to a connected workspace. Check each source independently and
 record denied or unavailable evidence. Never request or use write permission.
 
+For the Step 4 Python helper, enable ARM authentication on the execution tool and use its
+configured `AZURE_CLIENT_ID` to select the user-assigned managed identity. Resource discovery
+requires `azure-identity`; it does not obtain credentials from an Azure CLI login.
+
 ## Operating guardrails
 
 1. **Read only.** Never create, update, restart, redeploy, fail over, scale, remediate,

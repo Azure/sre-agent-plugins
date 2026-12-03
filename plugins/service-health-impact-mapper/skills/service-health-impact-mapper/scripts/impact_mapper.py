@@ -3,10 +3,9 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 from urllib.request import Request, urlopen
 from uuid import UUID
@@ -175,20 +174,22 @@ def resource_graph_reader(query, subscriptions, page_size):
         raise ValueError("Remove take, limit, or sample before paging resource inventory.")
     subscriptions = [str(UUID(value)) for value in subscriptions]
     query = query.rstrip().rstrip(";") + "\n| extend id=tolower(tostring(id)) | order by id asc"
-    az = shutil.which("az")
-    if az is None:
-        raise ValueError("Authenticated Azure CLI is required for Resource Graph discovery.")
-    # No evidence or caller-supplied values are passed to the CLI executable.
-    credentials = subprocess.run(
-        [az, "account", "get-access-token", "--resource", RESOURCE_MANAGER,
-         "--query", "accessToken", "--output", "tsv", "--only-show-errors"],
-        capture_output=True, text=True, timeout=60, check=False,
-    )
-    if credentials.returncode or not credentials.stdout.strip():
-        raise ValueError("Could not obtain an Azure Resource Manager token from Azure CLI.")
-    access_token = credentials.stdout.strip()
+    client_id = os.environ.get("AZURE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise ValueError("AZURE_CLIENT_ID must identify the configured user-assigned managed identity.")
+    client_id = str(UUID(client_id))
+    try:
+        from azure.core.exceptions import AzureError
+        from azure.identity import ManagedIdentityCredential
+    except ImportError:
+        raise ValueError("Install scripts/requirements.txt for managed identity authentication.") from None
+    credential = ManagedIdentityCredential(client_id=client_id)
 
     def fetch_page(token):
+        try:
+            access_token = credential.get_token(RESOURCE_MANAGER + ".default").token
+        except AzureError:
+            raise ValueError("Could not obtain Azure Resource Manager authentication from managed identity.") from None
         options = {"$top": page_size, "resultFormat": "objectArray"}
         if token is not None:
             options["$skipToken"] = token
@@ -241,9 +242,9 @@ def main(argv=None):
                 raise ValueError("Resource Graph query cannot be empty.")
             fetch_page = resource_graph_reader(query, args.subscriptions, args.page_size)
             result = paged_resources(fetch_page, args.max_pages)
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError):
         print(json.dumps({"status": "Unable to assess",
-                          "error": "Invalid input or helper unavailable; check inputs and Azure CLI access."}))
+                          "error": "Invalid input or helper unavailable; check inputs, dependencies, and managed identity configuration."}))
         return 2
     print(json.dumps(result, indent=2))
     if result.get("status") == "Partial" or result.get("telemetryWindowAvailable") is False:

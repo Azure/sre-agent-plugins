@@ -160,11 +160,20 @@ wrapper, to `direct-resources.kql`. Keep a scalar `id` column; do not add `take`
 python scripts/impact_mapper.py resources --query-file direct-resources.kql --subscriptions <SUBSCRIPTION_ID>
 ```
 
-The helper requires Python 3.10+ and an authenticated Azure CLI in Azure public cloud. It
-obtains a token through the CLI and makes read-only Resource Graph query requests; it does not
-install extensions, change role assignments, or modify Azure resources. Pass only explicitly
-selected, authorized subscription IDs. To query other clouds, use the runtime's supported
-read tools and record that the bundled public-cloud pager was not run.
+The helper requires Python 3.10+, `azure-identity` (see `scripts/requirements.txt`), and the
+configured user-assigned managed identity in Azure public cloud. Enable ARM authentication on
+the SRE Agent Python execution tool; its `AZURE_CLIENT_ID` must identify that identity's
+application (client) ID, not its object/principal ID or subscription ID. The helper uses
+`ManagedIdentityCredential` to request `https://management.azure.com/.default` and passes the
+returned value unchanged in the Authorization header. The sandbox may return a placeholder
+that the platform's outbound proxy replaces with the real credential. Never print, decode,
+or reject the value merely because it is a placeholder.
+
+Resource discovery does not require an Azure CLI login, install extensions, change role
+assignments, or modify Azure resources. Pass only explicitly selected, authorized subscription
+IDs. Other CLI query examples in this reference use the runtime's supported authenticated
+CLI tool, not a login established by this helper. To query other clouds, use the runtime's
+supported read tools and record that the bundled public-cloud pager was not run.
 
 The helper fixes sorting to normalized scalar resource ID and follows the service's
 continuation tokens with an unchanged query and subscription scope. Defaults are 1,000 rows

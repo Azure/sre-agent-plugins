@@ -7,11 +7,14 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from azure.core.exceptions import AzureError
+
 import impact_mapper as mapper
 
 
 NOW = datetime(2026, 10, 28, 12, tzinfo=timezone.utc)
 SUBSCRIPTION = "00000000-0000-0000-0000-000000000001"
+CLIENT_ID = "00000000-0000-0000-0000-000000000002"
 
 
 def page(ids, total, token=None, truncated=False):
@@ -179,13 +182,19 @@ class PaginationTests(unittest.TestCase):
 
 
 class ResourceGraphTests(unittest.TestCase):
+    def setUp(self):
+        environment = patch.dict(mapper.os.environ, {"AZURE_CLIENT_ID": CLIENT_ID})
+        environment.start()
+        self.addCleanup(environment.stop)
+
     @patch.object(mapper, "urlopen")
-    @patch.object(mapper.subprocess, "run")
-    @patch.object(mapper.shutil, "which", return_value="az")
+    @patch("azure.identity.ManagedIdentityCredential")
     def test_read_only_request_keeps_query_and_scope_and_token_out_of_output(
-        self, which, run, urlopen,
+        self, credential, urlopen,
     ):
-        run.return_value = Mock(returncode=0, stdout="test-token\n")
+        credential.return_value.get_token.side_effect = [
+            Mock(token="redacted-placeholder-1"), Mock(token="redacted-placeholder-2"),
+        ]
         urlopen.side_effect = [
             io.BytesIO(json.dumps(page(["/a"], 2, token="next")).encode()),
             io.BytesIO(json.dumps(page(["/b"], 2)).encode()),
@@ -200,16 +209,51 @@ class ResourceGraphTests(unittest.TestCase):
         self.assertEqual(bodies[1]["options"]["$skipToken"], "next")
         self.assertTrue(all(request.full_url == mapper.GRAPH_URL for request in requests))
         self.assertTrue(all(request.method == "POST" for request in requests))
-        self.assertNotIn("test-token", json.dumps(result))
-        self.assertNotIn("shell", run.call_args.kwargs)
+        credential.assert_called_once_with(client_id=CLIENT_ID)
+        self.assertEqual(
+            [call.args for call in credential.return_value.get_token.call_args_list],
+            [("https://management.azure.com/.default",)] * 2,
+        )
+        self.assertEqual(
+            [request.get_header("Authorization") for request in requests],
+            ["Bearer redacted-placeholder-1", "Bearer redacted-placeholder-2"],
+        )
+        self.assertNotIn("redacted-placeholder", json.dumps(result))
 
-    @patch.object(mapper.subprocess, "run")
-    def test_invalid_scope_and_truncating_queries_fail_before_authentication(self, run):
+    @patch("azure.identity.ManagedIdentityCredential")
+    def test_invalid_scope_and_truncating_queries_fail_before_authentication(self, credential):
         for query, scope in (("resources | take 1", SUBSCRIPTION),
                              ("resources", "invalid-subscription")):
             with self.subTest(query=query), self.assertRaises(ValueError):
                 mapper.resource_graph_reader(query, [scope], 1000)
-        run.assert_not_called()
+        credential.assert_not_called()
+
+    @patch("azure.identity.ManagedIdentityCredential")
+    def test_missing_or_invalid_client_id_fails_before_authentication(self, credential):
+        for value in (None, "", "  ", "invalid-client-id"):
+            with self.subTest(value=value), patch.dict(mapper.os.environ, clear=True):
+                if value is not None:
+                    mapper.os.environ["AZURE_CLIENT_ID"] = value
+                with self.assertRaises(ValueError):
+                    mapper.resource_graph_reader("resources | project id", [SUBSCRIPTION], 1000)
+        credential.assert_not_called()
+
+    @patch.object(mapper, "urlopen")
+    @patch("azure.identity.ManagedIdentityCredential")
+    def test_authentication_failure_retains_prior_rows_without_exposing_details(
+        self, credential, urlopen,
+    ):
+        credential.return_value.get_token.side_effect = [
+            Mock(token="redacted-placeholder"), AzureError("sensitive authentication details"),
+        ]
+        urlopen.return_value = io.BytesIO(json.dumps(page(["/a"], 2, token="next")).encode())
+        reader = mapper.resource_graph_reader("resources | project id", [SUBSCRIPTION], 1000)
+        result = mapper.paged_resources(reader, 5)
+        self.assertEqual(result["status"], "Partial")
+        self.assertEqual(result["returnedCount"], 1)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertNotIn("sensitive authentication details", json.dumps(result))
+        self.assertNotIn("redacted-placeholder", json.dumps(result))
 
 
 class CommandTests(unittest.TestCase):
