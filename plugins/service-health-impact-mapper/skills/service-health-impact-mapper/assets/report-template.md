@@ -214,6 +214,13 @@ resource must have at least one row.
 
 ### E1. Evidence provenance
 
+In the existing `Note` cells, record bundled-helper execution evidence: path, subcommand,
+execution time, exit code, and safe result summary. Put `validate-tracking-id` and `windows`
+under Service Health and `resources` under Azure Resource Graph. For each resource-discovery
+invocation, include status, page count, returned count, expected total, continuation state,
+and truncation. If execution was blocked, state that it was not run and why; never infer
+execution from the presence of a report. Exclude credentials and sensitive inputs.
+
 | Source | Scope queried | Query window (UTC) | Result | Note |
 |--------|---------------|--------------------|--------|------|
 | Service Health | ... | ... | Success/Partial/Failed | ... |

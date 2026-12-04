@@ -10,6 +10,16 @@ Python execution tool and ensure `AZURE_CLIENT_ID` contains that identity's appl
 (client) ID. Do not hardcode a deployment-specific client ID into the public skill.
 Validation and window calculation are offline and use only the Python standard library.
 
+The skill automatically requires the bundled `scripts/impact_mapper.py` for tracking-ID
+validation, investigation-window calculation, and paginated direct-resource discovery. Users
+only need to supply the tracking ID and optional scope; they do not need to request Python
+execution separately. The agent resolves the script relative to the installed skill and
+records actual execution results in report Appendix E1. No separate custom Python adapter
+is part of, or required by, this plugin. The runtime must provide a tool that can access and
+execute the installed file with the identity configuration described above. Skill instructions
+do not provision that capability: if it is unavailable, the report must disclose the gap and
+cannot claim complete discovery.
+
 Install the SDK dependency in a local virtual environment before running resource discovery
 or the tests (SRE Agent Python tools already include `azure-identity`):
 
