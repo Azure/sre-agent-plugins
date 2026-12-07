@@ -1,0 +1,37 @@
+# Error query details
+
+Read only the relevant section. The shared contract owns tool mechanics and evidence integrity;
+the Azure MCP Monitor descriptions are authoritative for command inputs and query construction.
+This file supplies error-specific population, timing and propagation decisions.
+
+## Impact, timing and contributing errors
+
+Combine all returned records by ID. Keep each ID's observed root labels and use distinct label/ID pairs for
+per-label impact. Unknown labels remain; overlapping groups do not sum to unique traces. Check
+affected <= selected and that each percentage uses the same label's selected volume.
+
+Choose 4-6 coarse half-open slices; bucket earliest observed starts with
+`(start_ns - window_start_ns) // slice_width_ns`. Keep empty slices internally and check the
+slices sum to the headline ID count. A final slice with matches means observed ongoing in the
+window, not confirmed ongoing now.
+
+Filter assembled span detail by the same `E` before grouping by service, operation or
+resource. Count trace IDs per group, not spans. Sampled detail can suggest a mechanism but does
+not change complete trace counts.
+
+## Propagation and cause
+
+Pick one evidenced ancestor and, if present, one descendant or repeated-operation candidate
+from actual parent IDs. At most two bounded follow-ups, keeping `S`.
+
+Store exact paths and unioned IDs, including complete zero matches. Parent IDs establish
+recorded direct links; ancestry is any depth, not order or cause. Repetition needs distinct span
+IDs and is not retry evidence on its own.
+
+An optional `analyze-top-attributes` comparison should compare the overall population `S` with
+the selected error cohort over the same windows. Zero selection despite observed errors is
+unusable, not recovery. Associations do not prove the initiating cause.
+
+For handled 404s, distinguish a missing record from explicit disablement: catching NotFound and
+defaulting a feature off proves handling, not intent. Intent needs the relevant configuration.
+Name missing permissions or data truthfully.

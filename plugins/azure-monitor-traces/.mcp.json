@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "azure-monitor": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--prefer-online",
+        "--package=@azure/mcp@latest",
+        "azmcp",
+        "server",
+        "start",
+        "--namespace",
+        "monitor"
+      ]
+    }
+  }
+}
