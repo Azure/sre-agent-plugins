@@ -10,6 +10,15 @@ Python execution tool and ensure `AZURE_CLIENT_ID` contains that identity's appl
 (client) ID. Do not hardcode a deployment-specific client ID into the public skill.
 Validation and window calculation are offline and use only the Python standard library.
 
+If `AZURE_CLIENT_ID` is missing, the skill now instructs the agent to read its own attached
+managed-identity metadata using an existing authenticated Azure tool and pass the verified
+client ID to the bundled helper process. No customer-specific ID is stored in this package.
+This requires read access to the agent/identity metadata and an unambiguous configured UAMI;
+the agent must not guess when several identities are possible. The launch preserves the
+same tool's inherited environment and supplies the setting on each resource-discovery call.
+This addresses the missing setting, not a missing managed-identity endpoint, proxy support,
+or resource permissions. Authentication must still be verified in the target SRE Agent.
+
 The skill automatically requires the bundled `scripts/impact_mapper.py` for tracking-ID
 validation, investigation-window calculation, and paginated direct-resource discovery. Users
 only need to supply the tracking ID and optional scope; they do not need to request Python

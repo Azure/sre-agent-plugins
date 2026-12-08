@@ -169,7 +169,12 @@ python scripts/impact_mapper.py resources --query-file direct-resources.kql --su
 The helper requires Python 3.10+, `azure-identity` (see `scripts/requirements.txt`), and the
 configured user-assigned managed identity in Azure public cloud. Enable ARM authentication on
 the SRE Agent Python execution tool; its `AZURE_CLIENT_ID` must identify that identity's
-application (client) ID, not its object/principal ID or subscription ID. The helper uses
+application (client) ID, not its object/principal ID or subscription ID. Perform
+the automatic identity setup in `SKILL.md` if that variable is missing: resolve the current
+agent's attached, configured UAMI through an existing authenticated ARM read tool and pass
+its verified client ID to each helper process. Do not hardcode a deployment's ID, fetch an
+Azure CLI token, or select an ambiguous identity. Supplying the ID does not itself enable
+managed-identity authentication in the terminal. The helper uses
 `ManagedIdentityCredential` to request `https://management.azure.com/.default` and passes the
 returned value unchanged in the Authorization header. The sandbox may return a placeholder
 that the platform's outbound proxy replaces with the real credential. Never print, decode,

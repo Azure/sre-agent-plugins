@@ -65,6 +65,62 @@ For the Step 4 Python helper, enable ARM authentication on the execution tool an
 configured `AZURE_CLIENT_ID` to select the user-assigned managed identity. Resource discovery
 requires `azure-identity`; it does not obtain credentials from an Azure CLI login.
 
+### Automatic identity setup before resource discovery
+
+Do not ask users to paste a client ID or hardcode one in this package. Before the first
+`resources` invocation, check `AZURE_CLIENT_ID` in the actual execution environment without
+printing it or dumping the environment. If present, let the helper validate and use it;
+do not silently replace an invalid configured value or switch identities after an error.
+
+If the variable is missing or blank, perform this read-only setup automatically:
+
+1. Obtain the current SRE Agent's ARM resource ID from the platform-provided agent context,
+   not from event text, resource names, a remembered deployment, or the target subscription.
+2. Use an existing authenticated Azure/ARM read tool to retrieve that exact agent resource
+   and its `identity.userAssignedIdentities`. This metadata read must not depend on the
+   unauthenticated Python process. Do not fetch a token from Azure CLI.
+3. Use the platform-configured resource-access UAMI when it can be matched to an attached
+   identity in that response. If no selection is provided and exactly one UAMI is attached,
+   use that one. If several remain possible, stop resource discovery and report ambiguous
+   identity configuration; never pick the first identity or use the system-assigned one.
+4. Read the selected entry's `clientId`. If the entry omits it, use the authenticated read
+   tool to read the exact attached UAMI resource and obtain `properties.clientId`. Validate
+   it as a UUID. Do not substitute `principalId`, an object ID, or a subscription ID.
+5. Pass that verified client ID as `AZURE_CLIENT_ID` to the process executing the original
+   bundled helper. Preserve the inherited environment within the same execution tool.
+   Supply it on every invocation that needs it; a prior terminal call may not persist it.
+
+For example, the execution launcher can use this pattern with structured arguments resolved
+from the current investigation. This launches the installed helper; it does not replace it:
+
+```python
+import os
+import subprocess
+import sys
+from uuid import UUID
+
+env = os.environ.copy()
+env["AZURE_CLIENT_ID"] = str(UUID(verified_client_id))
+completed = subprocess.run(
+    [sys.executable, helper_path, "resources", "--query-file", query_path,
+     "--subscriptions", *subscription_ids],
+    env=env, capture_output=True, text=True,
+)
+```
+
+Use the same Python interpreter with the installed dependencies and absolute helper/query
+paths. Inspect `completed.returncode` and parse `completed.stdout` as JSON as required below.
+Do not print raw stderr or credential errors. Do not copy environments between containers,
+tools, or trust boundaries. Record the identity-metadata source and setup outcome in Appendix
+E1 using the output mode's masking rules, not a credential or environment dump.
+
+This resolves a missing client-ID setting only. It does not create a managed-identity
+endpoint, enable proxy token injection, change RBAC, or establish that authentication works.
+If the current agent context, authenticated metadata reader, required metadata permissions,
+or an unambiguous attached UAMI is unavailable, report the setup gap and do not guess an ID.
+If token acquisition or the subsequent ARM request fails, preserve the helper's failure or
+partial result and report authentication/request failure separately from identity setup.
+
 ## Mandatory bundled-script execution
 
 Run the installed `scripts/impact_mapper.py` automatically as part of this skill. Do not
@@ -274,6 +330,8 @@ Use the deterministic windows for subsequent health and telemetry queries. If no
 window is returned, continue inventory only and preserve the helper's limitations.
 
 ### Step 4: Map services and discover direct resources
+
+Perform the automatic identity setup above in the actual helper execution environment.
 
 Read `references/service-arm-mapping.md`. Apply event qualifiers in this order:
 subscription, service/type, region, zone, SKU/tier, configuration, and plane.
