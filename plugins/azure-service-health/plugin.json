@@ -1,0 +1,6 @@
+{
+  "name": "azure-service-health",
+  "description": "Azure Service Health triage for Azure SRE Agent. Finds active and changed service issues, planned maintenance, health and security advisories and retirements with Azure Resource Graph, maps them to confirmed and potentially exposed resources, checks Resource Health, assigns priority, and sends de-duplicated Teams communications tracked in a ServiceNow ledger.",
+  "license": "MIT",
+  "skills": ["skills/"]
+}
