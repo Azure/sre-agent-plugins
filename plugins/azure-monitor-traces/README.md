@@ -26,7 +26,7 @@ Do not publish this plugin until a released `@azure/mcp` version exposes the req
 
 Tool descriptions are authoritative for command names, parameters, query syntax, result limits, and continuation behavior. The shared [trace investigation contract](skills/trace_investigation/SKILL.md) contains only cross-skill evidence and workflow rules.
 
-`trace_metrics_query` can use a separately connected Prometheus query tool for AMW PromQL. Azure MCP Monitor's resource metric commands do not execute PromQL.
+`trace_metrics_query` needs a separately connected Prometheus query tool for AMW PromQL. Azure MCP's registered dashboards server includes `amgmcp_prometheus_query`, but this plugin's Monitor-only connector excludes it; Monitor's resource metric commands do not execute PromQL. The dashboards endpoint requires an Entra user and workspace data-read access, and its SRE Agent integration has not been verified. The mapping from a Trace Store workspace identifier to a Prometheus workspace or data source UID is unverified.
 
 ## Installation
 
