@@ -7,11 +7,14 @@ description: Request, error and duration (RED) queries for Azure Monitor Workspa
 
 When using Trace Store for trace samples or contributors, load [trace_investigation](../trace_investigation/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
 
-The plugin's Monitor-only Azure MCP connector does not expose a PromQL tool;
-`monitor metrics query` covers Azure resource metrics, not these. Azure MCP also registers a
-separate dashboards server with `amgmcp_prometheus_query`, but this plugin's connector does not
-expose it. A separately connected Prometheus query tool may be used if available. If none is
-available, say so and answer with trace queries, labelled as samples rather than metric totals.
+For PromQL, use the Azure MCP `dashboards` namespace and discover the schema for
+`amgmcp_prometheus_query` before calling it. `monitor metrics query` covers Azure resource
+metrics, not these. If the dashboards tool or its required authentication is unavailable,
+say so; label any trace-query results as samples rather than metric totals.
+
+The dashboards endpoint requires an Entra user with a workspace data role such as Monitoring
+Data Reader; managed identities and service principals are not supported. Whether SRE Agent
+exposes and authenticates the dashboards namespace is unverified.
 
 The mapping between a Trace Store workspace identifier and a Prometheus workspace or data source
 UID is unverified. Discover or obtain the correct Prometheus workspace independently; do not

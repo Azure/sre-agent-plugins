@@ -10,7 +10,9 @@
         "server",
         "start",
         "--namespace",
-        "monitor"
+        "monitor",
+        "--namespace",
+        "dashboards"
       ]
     }
   }

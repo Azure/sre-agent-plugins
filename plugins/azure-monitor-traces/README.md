@@ -18,7 +18,7 @@ Distributed-trace investigation skills for Azure SRE Agent. The skills query Azu
 
 - Azure SRE Agent configured on your subscription.
 - An Azure Monitor Workspace onboarded to Trace Store. Trace Store is in private preview and supports Azure public cloud only.
-- The Azure MCP Server connector configured for this plugin, and an identity with read access to the workspace. Its bundled stdio command uses `@azure/mcp@latest` and exposes only the `monitor` namespace.
+- The Azure MCP Server connector configured for this plugin, and an identity with read access to the workspace. Its bundled stdio command uses `@azure/mcp@latest` and selects the `monitor` and `dashboards` namespaces.
 
 The plugin declares its MCP server requirement in `.mcp.json`; installing the plugin records the requirement but does not provision the connector. Configure the connector under **Builder > Connectors**. Marketplace pinning and auto-update apply to the plugin's source commit, not the MCP package. The command resolves `@azure/mcp@latest` on each start and requests online cache checks, so it can pick up new package releases.
 
@@ -26,7 +26,7 @@ Do not publish this plugin until a released `@azure/mcp` version exposes the req
 
 Tool descriptions are authoritative for command names, parameters, query syntax, result limits, and continuation behavior. The shared [trace investigation contract](skills/trace_investigation/SKILL.md) contains only cross-skill evidence and workflow rules.
 
-`trace_metrics_query` needs a separately connected Prometheus query tool for AMW PromQL. Azure MCP's registered dashboards server includes `amgmcp_prometheus_query`, but this plugin's Monitor-only connector excludes it; Monitor's resource metric commands do not execute PromQL. The dashboards endpoint requires an Entra user and workspace data-read access, and its SRE Agent integration has not been verified. The mapping from a Trace Store workspace identifier to a Prometheus workspace or data source UID is unverified.
+For PromQL, `trace_metrics_query` uses `amgmcp_prometheus_query` through the Azure MCP dashboards namespace. This selection exposes the entire dashboards namespace, including dashboard write tools, not only PromQL. The endpoint requires an Entra user with a workspace data role such as Monitoring Data Reader; managed identities and service principals are not supported. Whether SRE Agent exposes and authenticates this namespace is unverified. The mapping from a Trace Store workspace identifier to a Prometheus workspace or data source UID is also unverified. See the [dashboards MCP documentation](https://learn.microsoft.com/en-us/azure/managed-grafana/azure-monitor-dashboards-mcp-server).
 
 ## Installation
 
