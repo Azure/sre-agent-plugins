@@ -7,40 +7,45 @@ description: Request, error and duration (RED) queries for Azure Monitor Workspa
 
 When using Trace Store for trace samples or contributors, load [trace_investigation](../trace_investigation/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
 
-For PromQL, use the Azure MCP `dashboards` namespace and discover the schema for
-`amgmcp_prometheus_query` before calling it. `monitor metrics query` covers Azure resource
-metrics, not these. If the dashboards tool or its required authentication is unavailable,
-say so; label any trace-query results as samples rather than metric totals.
-
-The dashboards endpoint requires an Entra user with a workspace data role such as Monitoring
-Data Reader; managed identities and service principals are not supported. Whether SRE Agent
-exposes and authenticates the dashboards namespace is unverified.
-
-The mapping between a Trace Store workspace identifier and a Prometheus workspace or data source
-UID is unverified. Discover or obtain the correct Prometheus workspace independently; do not
-derive a UID or assume the identifiers are interchangeable.
-
 ## PromQL
 
-`F` = `"service.name"=~"<service>","trace.operation.name"=~"<operation>"` (`.*` for all).
-Discover label names first; newer workspaces use `trace.service.name` and `trace.name`. `W` =
-window (for example `1h`). Evaluate at a fixed UTC time.
+Use the agent's `az` tool and its identity with the workspace query endpoint, found in the
+Azure Monitor workspace ARM property `properties.metrics.prometheusQueryEndpoint`:
 
-| Question | Query |
-|---|---|
-| Requests per operation | `sum by ("service.name","trace.operation.name") (sum_over_time({"trace.requests",F}[W]))` |
-| Request rate (/s) | `sum(sum_over_time({"trace.requests",F}[W])) / <W seconds>` |
-| Errors per operation | `sum by ("service.name","trace.operation.name") (sum_over_time({"trace.errors",F}[W]))` |
-| Error % per operation | `100 * sum by ("service.name","trace.operation.name") (sum_over_time({"trace.errors",F}[W])) / clamp_min(sum by ("service.name","trace.operation.name") (sum_over_time({"trace.requests",F}[W])), 1)` |
-| Overall error % | `100 * sum(sum_over_time({"trace.errors",F}[W])) / clamp_min(sum(sum_over_time({"trace.requests",F}[W])), 1)` |
-| p50 / p99 ms | `1000 * histogram_quantile(0.99, sum by ("service.name","trace.operation.name") (sum_over_time({"trace.duration",F}[W])))` |
-| Fraction under X s | `histogram_fraction(0, X, sum_over_time({"trace.duration",F}[W]))` |
-| Raw error deltas | `{"trace.errors","trace.status"="error",F}[W]` (aggregated per export interval, not individual events) |
-| Histogram count / sum | `histogram_count(sum_over_time({"trace.duration",F}[W]))` / `histogram_sum(sum_over_time({"trace.duration",F}[W]))` |
-| Raw duration exports | `{"trace.duration",F}[W]` (whole-trace durations in seconds; each value is an interval sum, not one trace) |
-| Trend | the same expressions as a range query with `[W]` = the step |
+```text
+az rest --method get --resource https://prometheus.monitor.azure.com --url "<workspace Prometheus query endpoint>/api/v1/<query|query_range|series|label/__name__/values>?..."
+```
 
-Use `sum_over_time`, not `rate`/`increase`: these are delta metrics and `rate` returns 0.
+URL-encode query parameters. For example, a range request uses
+`query=%7B__name__%3D%22trace.requests%22%2C%22trace.service.name%22%3D%22frontend%22%7D`
+with `start`, `end` and `step`. Choose the workspace independently: which workspace holds a
+given Trace Store account's metrics is unverified. Other SRE Agent hosts' `az` tool and identity
+are also unverified. If access or the tool is unavailable, state the limitation; trace samples
+are not metric totals.
+
+- **Observed, one agent/workspace:** `label/__name__/values` listed `trace.duration`,
+  `trace.errors` and `trace.requests`. `/series` for `{__name__="trace.requests"}` returned
+  `trace.service.name`, `trace.name`, `trace.status` (`ok`/`error`) and
+  `microsoft.amwresourceid` labels; `query_range` for
+  `{__name__="trace.requests","trace.service.name"="frontend"}` returned samples. Labels for
+  `trace.errors` and `trace.duration` are unverified; discover them before grouping.
+- **Observed:** dotted metric names use `{__name__="..."}`; `=~` on `__name__` was rejected
+  with `Not implemented: Metric name only support equality(=) filter`.
+- **Docs:** [Prometheus API](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/prometheus-api-promql)
+  requires one `__name__` matcher per fetch, limits `/series` to 12 hours and `/query_range`
+  to 32 days including range selectors. The `/series` 12-hour clamp has not been verified.
+- **Access:** docs specify Monitoring Data Reader; Monitoring Reader on the workspace plus
+  Reader on the resource group was enough on the one tested workspace (observed), not a
+  general access rule.
+- **Observed:** an empty instant result can reflect a newest sample outside the lookback window;
+  one workspace had a roughly four-hour gap with unknown cause. Retry with `query_range` before
+  concluding there is no data.
+
+For RED questions, inspect the returned series and verify metric type, units, labels and
+coverage before choosing calculations. Compute request rates from the verified request metric;
+compute error percentages only with compatible error and request populations and denominators;
+compute duration percentiles only when the duration metric supports them. If a prerequisite is
+unknown, report the missing evidence rather than inventing a rate or percentile.
 
 ## Trace Store contributors
 
