@@ -18,9 +18,9 @@ Distributed-trace investigation skills for Azure SRE Agent. The skills query Azu
 
 - Azure SRE Agent configured on your subscription.
 - An Azure Monitor Workspace onboarded to Trace Store. Trace Store is in private preview and supports Azure public cloud only.
-- The Azure MCP Server connector configured for this plugin, and an identity with read access to the workspace. Its bundled stdio command uses `@azure/mcp@latest` and selects the `monitor` and `dashboards` namespaces.
+- The Azure MCP Server connector configured for this plugin, and an identity with read access to the workspace. Its bundled stdio command pins `@azure/mcp@4.0.0-beta.12` and selects the `monitor` and `dashboards` namespaces.
 
-The plugin declares its MCP server requirement in `.mcp.json`; installing the plugin records the requirement but does not provision the connector. Configure the connector under **Builder > Connectors**. Marketplace pinning and auto-update apply to the plugin's source commit, not the MCP package. The command resolves `@azure/mcp@latest` on each start and requests online cache checks, so it can pick up new package releases.
+The plugin declares its MCP server requirement in `.mcp.json`; installing the plugin records the requirement but does not provision the connector. Configure the connector under **Builder > Connectors**. The beta.12 pin includes trace and dashboards support absent from the public `@latest` release. Update the pin when 4.0.0 stable ships, while retaining the publication gate below.
 
 Do not publish this plugin until a released `@azure/mcp` version exposes the required comparison commands. The compare commands tracked in [microsoft/mcp#4226](https://github.com/microsoft/mcp/pull/4226) are pending, not usable; do not invoke them based on preview discovery. Critical-path and top-attributes analysis must also be verified in the released package and connected tool list before use. Portal-link tools are not available; do not construct or fabricate Portal URLs.
 
