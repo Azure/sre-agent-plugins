@@ -18,8 +18,9 @@ reuse it throughout this investigation.
 2. Preserve caller `P`/`Q`. If no narrower population is given, default to the affected
    stored-root-label groups after discovery and record that choice. Scoped population `S` = `P`
    with any `Q`; both cohorts use the same `S`.
-3. Error-marked span (status code `2`), HTTP status and business failure are separate signals.
-   HTTP 200 needs span status `2` to count as error-marked. `Ok`/`Unset` elsewhere does not
+3. Error-marked span, HTTP status and business failure are separate signals. Discover whether
+   span status is represented as numeric `2` or string `Error`; HTTP 200 alone is not
+   error-marked. `Ok`/`Unset` elsewhere does not
    prove business success. Baseline means "without this signature".
 
 ## Measure prevalence
@@ -27,7 +28,8 @@ reuse it throughout this investigation.
 4. Fetch affected IDs under `S + E` with `monitor traces query run`. Denominator: ALL of `S`
    with no `E` filter, including affected IDs. Analytic baseline, if needed: `S AND NOT E`. Use
    identical UTC windows. Project IDs, stored-root labels, observed starts and needed resources
-   with `--include-spans false`; follow the shared result-completion rules.
+   with `--include-spans false`; follow the shared result-completion rules. If coverage is
+   capped, report only the observed sample and do not claim population prevalence or onset.
    For a service-scoped population, an example span-detail pull for local signature grouping is:
 
    ```kql
@@ -39,7 +41,8 @@ reuse it throughout this investigation.
    and observed signature `E`. Do not treat this example as the affected-ID denominator.
 5. Per label, `100 * affected distinct IDs / selected distinct IDs`. Check affected IDs are a
    subset of selected IDs. Keep unknown or overlapping labels; never sum groups into the
-   headline or call labels business transactions.
+   headline or call labels business transactions. For incomplete results, use only a frozen
+   sample and its intersection, label the rate sample-scoped, or leave it unknown.
 6. Bucket earliest observed starts locally in integer ns. Report first and last seen, peak and
    the final slice. "First seen" is within this window; whether it is ongoing now is unknown.
 7. From assembled, deduplicated detail, filter spans locally with the same `E`. Count matching

@@ -11,8 +11,8 @@ Threshold selection and path interpretation are in
 [latency guidance](references/query-shapes.md). Read it when a step says to.
 
 **Entry.** Scoped question, or arriving from `triage`: start at 1. Unscoped ("my app is
-slow"): run `triage` first, then return scoped to what it selects. Only if it is
-unavailable, rank roots yourself (reference) and say so.
+slow", run `triage` first, then return scoped to what it selects. If it is
+unavailable, report the missing skill rather than substituting a handoff.
 
 Use separate cohorts only when the evidence supports meaningfully different latency behavior;
 do not split a continuous distribution just to fill cohort labels.
@@ -39,6 +39,8 @@ do not split a continuous distribution just to fill cohort labels.
      coverage separately. If a cohort is too small or biased to compare reliably, say so and
      qualify or omit the comparison rather than inventing a minimum sample count.
    - Make the timed cohorts disjoint and exhaustive for the observations being compared.
+     If coverage is capped, describe cutoffs and cohorts as sample-scoped; do not infer
+     full-population percentile boundaries from a capped export.
 3. **Check the baseline.** Query the full applicable population below the chosen boundary once.
    An empty or unrepresentative result does not prove that no faster observations exist. Without
    a usable H, report S and any supported O without a baseline delta; never move the boundary or
@@ -58,10 +60,11 @@ do not split a continuous distribution just to fill cohort labels.
    matching-span duration observations instead. Replace the service and boundary with the
    selected scope and step 2's cohort boundary.
 4. **IDs per cohort.** One pull each (`--include-spans false`). Describe how cohort size and
-   sampling limit generalization; say "k of k examined" when appropriate. Stop only at `n = 0`.
+   sampling limit generalization; say "k of k examined" when appropriate. Do not present
+   incomplete discovery as a full cohort. Stop only at `n = 0`.
 5. **Critical path per cohort.** First check whether `monitor traces query analyze-critical-path`
    is exposed. When available, analyze each cohort's distinct IDs using grouping that matches the
-   scoped operation. Request root rollups when needed to estimate unattributed time. When a
+   scoped operation. Request root rollups when needed to estimate unattributed time.
    The compare-critical-path command is pending release; do not invoke it from a preview or
    unmerged server. Run individual analyses separately for H and S only when available, and label
    them as separate analyses, not a compare-analysis result. Without released compare-critical-path

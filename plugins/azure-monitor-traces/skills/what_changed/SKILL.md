@@ -36,7 +36,8 @@ reuse it throughout. Read only the needed section of
   These are whole-trace measurements for traces containing a matching service span, not
   service-span duration or work alone.
 - Apply the shared counting and coverage rules before deltas. An empty cohort gets one same-`P`
-  coverage probe, then a coverage endpoint, not an outage claim.
+  coverage probe, then run `triage` with the populated window and preserved scope; if
+  unavailable, report the missing skill. Do not claim an outage from the empty cohort.
 - Relative change from paired values; percentage points (pp) from paired rates and shares;
   excess flags = `after_flags - before_rate * after_rows`.
 
@@ -52,7 +53,8 @@ reuse it throughout. Read only the needed section of
   percent, and pp for rates and shares. A zero baseline means new or not observed, not
   infinity. New scenario roots are not comparable regressions.
 - `analyze-compare-attributes` is pending release; do not invoke a preview/unmerged command.
-  Continue with paired statistics and known GenAI usage checks, but report attribute-shift
+  Continue with paired statistics and GenAI usage and tool-unit checks across the same cohorts,
+  separating model or workload mix from per-inference change, but report attribute-shift
   analysis as unavailable rather than describing those checks as compare-attributes analysis.
 - Do not invoke compare-statistics, compare-attributes, or compare-critical-path until the
   corresponding command is included in a released package. Paired query results and separate
@@ -61,8 +63,8 @@ reuse it throughout. Read only the needed section of
 ## 4. Test paths and the leading hypothesis
 
 - Within `P`, sample span vocabulary, then pair forward and reverse ancestry, repetition and
-  shared-ancestor counts.
-- Reserve a discriminating confirmation: compare affected-path vs all-affected fractions, or
+  shared-ancestor counts. Raw rows or locally grouped counts are not specialized compare or
+  path analysis. a discriminating confirmation: compare affected-path vs all-affected fractions, or
   test a disjoint workload partition against the pool delta. For latency, floor the before p95
   to integer ns before applying the shared cutoff rule. Revise disproved hypotheses.
 - Working estimate: about 13 base and 16 path trace commands, including failures and resumes.
@@ -99,4 +101,6 @@ calls.
 
 Bottom line, a before/after table of at most 3 rows, concrete operation and ID evidence, and the
 exact windows and scope. Keep detailed calculations internal. Test workload and instrumentation
-confounding before attributing a regression or extra work. Do not stop at a diff.
+confounding before attributing a regression or extra work. Name the skills executed. If blocked
+or out of budget, name the installed skill that can advance the investigation, or the exact
+blocker. Do not stop at a diff.

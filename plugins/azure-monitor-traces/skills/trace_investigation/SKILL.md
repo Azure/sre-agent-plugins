@@ -26,6 +26,9 @@ rather than improvising its rules.
 - **`P`** is the original population selector: the user's service, operation, trace fields,
   required spans or ancestry. **`Q`** is deliberate investigation narrowing, not the outcome.
   Compared cohorts keep the same `P`/`Q`; only time or outcome differs. Explicit user scope wins.
+- Preserve `P`/`Q` in measurements and retries, even after an empty result. Never replace an
+  exact filter with `contains` just to find matches; broader discovery stays separate and does
+  not redefine the requested scope.
 - A service or operation need not be a stored root label. State whether each measurement is per
   trace, span, operation, or other observed unit.
 
@@ -39,13 +42,17 @@ rather than improvising its rules.
   An empty parent ID marks a recorded root; an absent parent is unknown.
 - `span_count` and exported occurrences are not unique spans or logical calls. Correlation joins
   are not ancestry. Repeated spans are not retries without retry evidence.
-- `success_rate < 100` is an error indicator, not business failure. Error status (OTel code `2`)
-  and HTTP status differ; `Ok`/`Unset` does not prove business health.
+- `success_rate < 100` is an error indicator, not business failure. Discover the status field's
+  representation (numeric OTel Error is `2`; string samples may use `Error`). HTTP status differs; `Ok`/`Unset` does not prove business health.
 - GenAI: agent invocation, model inference and tool execution are different operations. Usage
   belongs to the producing inference span; never add agent rollups or cached-token subsets on top.
   Tokens are not currency; never invent missing usage.
 - Slow tails are candidates, not regressions, without comparable before/after evidence.
   Zero-duration records are not a healthy latency baseline.
+- Union overlapping span intervals for wall time; do not sum nested or parallel durations.
+- A nonzero result with a zero baseline is new or not observed before, not an infinite change.
+  A handled error or fallback alone does not establish intent; check configuration for configured
+  intent. Report missing access or data.
 - Keep measured bottleneck, trace-supported mechanism and code/config causal proof separate.
 
 ## 4. Choose evidence and assess coverage
@@ -64,7 +71,9 @@ rather than improvising its rules.
   Disclose when a refined or sampled set changes the boundary.
 - A completed operation is not proof of complete coverage. Check returned coverage and truncation
   indicators before treating counts as totals; zero matches do not establish absence without
-  adequate coverage.
+  adequate coverage. Capped or partial exports support only observed samples, not full-cohort
+  cutoffs, prevalence or denominators; do not mix independently capped populations into a rate
+  (freeze sampled IDs and intersect them for sample-scoped rates).
 - If an optional analysis is unavailable, continue useful supported work and state what could not
   be established. Raw span inspection is not critical-path analysis; paired query results are not
   compare-analysis results.

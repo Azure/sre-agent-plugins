@@ -44,7 +44,8 @@ rules.
 
 - Measure each candidate scope's error and delay signals in its declared observation set.
   Volume alone does not choose the first investigation.
-- Use each scope's own usable p95, or the applicable SLO. Keep the outcome cohorts disjoint at
+- Use each scope's own usable p95, or the applicable SLO. A capped sample's p95 is
+  sample-scoped, not a full-population percentile. Keep the outcome cohorts disjoint at
   integer precision. A matching-span metric measures the matching spans, not the containing
   trace. Zero observed
   matches describes that set only; zero-duration records are not a healthy baseline.
@@ -81,7 +82,8 @@ rules.
 
 ## 6. Dispatch the unresolved winning symptom
 
-- Load and run the receiver now, in the same investigation: `latency_root_cause` for delay,
+- Load and run the receiver now, in the same investigation (report a missing skill rather than
+  substituting a handoff): `latency_root_cause` for delay,
   `error_blast_radius` for failures, `what_changed` for changes, `agent_behavior_regression`
   for token or tool behavior.
 - Carry the shortlist, scores, selected `Q`, winning outcome, uncounted tails, exact tail

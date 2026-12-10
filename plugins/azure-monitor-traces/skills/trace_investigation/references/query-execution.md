@@ -4,6 +4,11 @@ Use the available Azure MCP Monitor tool descriptions for command selection deta
 query construction, limits and continuation. This reference covers only shared measurement and
 data-integrity rules.
 
+- Resume pending queries with `monitor traces query resume` and the same operation ID and scope
+  options. Keep every page, including when a final page is empty.
+- Span aggregation counts all spans of matching traces, so a status-filtered trace selector is
+  not an error-span count. Critical-path bucket percentiles are not whole-trace percentiles and
+  bucket counts can overlap; rollups are subtotals, not one row per trace.
 - Preserve all observations returned for a measurement. Do not discard partial results; report
   their coverage boundary.
 - For span-level conclusions, inspect all available fragments for each selected trace rather than
