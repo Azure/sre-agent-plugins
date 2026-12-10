@@ -17,13 +17,10 @@ Distributed-trace investigation skills for Azure SRE Agent. The skills query Azu
 ## Prerequisites
 
 - Azure SRE Agent configured on your subscription.
-- An Azure Monitor Workspace onboarded to Trace Store (Azure public cloud only).
-- The Azure MCP Server connector configured under **Builder > Connectors**, with an identity that has read access to the workspace. The plugin's `.mcp.json` declares the `monitor` namespace requirement; installing the plugin does not provision the connector.
+- An Azure Monitor Workspace with Trace Store available.
+- The Azure MCP Server connector configured under **Builder > Connectors**, with an identity that has read access to the workspace. The plugin's `.mcp.json` declares the `monitor` namespace requirement; installing the plugin does not provision the connector. The skills use the commands the connected server exposes; tool descriptions are authoritative for parameters and limits.
 - For `trace_metrics_query`, the agent's `az rest` tool and access to the workspace Prometheus query endpoint.
 
-## How it works
-
-The skills use only the `monitor traces` commands exposed by the connected server and do not invoke operations missing from its tool list. Comparison analyses and Portal links are not used. Tool descriptions are authoritative for command parameters, query syntax and result limits. Cross-skill evidence rules are in [`trace-investigation-rules`](skills/trace-investigation-rules/SKILL.md).
 ## Installation
 
 Install the plugin from the Azure SRE Agent portal:
