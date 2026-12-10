@@ -17,19 +17,13 @@ Distributed-trace investigation skills for Azure SRE Agent. The skills query Azu
 ## Prerequisites
 
 - Azure SRE Agent configured on your subscription.
-- An Azure Monitor Workspace onboarded to Trace Store. Trace Store is in private preview and supports Azure public cloud only.
-- The Azure MCP Server connector configured for this plugin, and an identity with read access to the workspace. Its bundled stdio command pins `@azure/mcp@4.0.0-beta.12` and selects the `monitor` namespace.
+- An Azure Monitor Workspace onboarded to Trace Store (Azure public cloud only).
+- The Azure MCP Server connector configured under **Builder > Connectors**, with an identity that has read access to the workspace. The plugin's `.mcp.json` declares the `monitor` namespace requirement; installing the plugin does not provision the connector.
+- For `trace_metrics_query`, the agent's `az rest` tool and access to the workspace Prometheus query endpoint.
 
-The plugin declares its MCP server requirement in `.mcp.json`; installing the plugin records the requirement but does not provision the connector. Configure the connector under **Builder > Connectors**. The beta.12 pin includes trace support absent from the public `@latest` release. Update the pin when 4.0.0 stable ships, while retaining the publication gate below.
+## How it works
 
-Do not publish this plugin until a released `@azure/mcp` version exposes the required comparison commands. The compare commands tracked in [microsoft/mcp#4226](https://github.com/microsoft/mcp/pull/4226) are pending, not usable; do not invoke them based on preview discovery. Critical-path and top-attributes analysis must also be verified in the released package and connected tool list before use. Portal-link tools are not available; do not construct or fabricate Portal URLs.
-
-Tool descriptions are authoritative for command names, parameters, query syntax, result limits, and continuation behavior. The shared [trace investigation contract](skills/trace-investigation-rules/SKILL.md) contains only cross-skill evidence and workflow rules.
-
-For PromQL, `trace_metrics_query` uses the agent's `az rest` tool and the workspace Prometheus query endpoint; the matching workspace and access on other SRE Agent hosts remain unverified.
-
-The Azure MCP dashboards PromQL tool is not included: its [endpoint](https://learn.microsoft.com/en-us/azure/managed-grafana/azure-monitor-dashboards-mcp-server) supports user authentication only (docs) and returned 403 for one agent's managed identity (observed; cause unconfirmed).
-
+The skills use only the `monitor traces` commands exposed by the connected server and do not invoke operations missing from its tool list. Comparison analyses and Portal links are not used. Tool descriptions are authoritative for command parameters, query syntax and result limits. Cross-skill evidence rules are in [`trace-investigation-rules`](skills/trace-investigation-rules/SKILL.md).
 ## Installation
 
 Install the plugin from the Azure SRE Agent portal:
