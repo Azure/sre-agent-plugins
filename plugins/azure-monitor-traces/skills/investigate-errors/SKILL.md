@@ -1,11 +1,11 @@
 ---
-name: error_blast_radius
+name: investigate-errors
 description: Measure how widely an error affects an application in Azure Monitor Trace Store. Use for an error message, status code, exception, failing service, or an error seen in a specific trace ID. Counts distinct affected traces against the scoped population per root-operation group, profiles when it started and whether it is still observed, follows propagation through parent spans, and reports impact plus the evidenced mechanism or the missing prerequisite.
 ---
 
 # Error blast radius
 
-Load [trace_investigation](../trace_investigation/SKILL.md) once before the first trace query;
+Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
 reuse it throughout this investigation.
 
 ## Choose the signature
@@ -62,8 +62,8 @@ reuse it throughout this investigation.
 10. A handled 404 or default-off fallback does not establish intentional absence. Desired-state
     conclusions need actual configuration evidence; missing access is a real prerequisite.
 11. If another installed skill can advance the question, run it now: change or regression ->
-    `what_changed`, delay -> `latency_root_cause`, tool or token behavior ->
-    `agent_behavior_regression`. Keep `P`/`Q` and the original `E`; label extra outcomes
+    `investigate-changes`, delay -> `investigate-latency`, tool or token behavior ->
+    `investigate-gen-ai-traces`. Keep `P`/`Q` and the original `E`; label extra outcomes
     separately.
 
 ## Answer

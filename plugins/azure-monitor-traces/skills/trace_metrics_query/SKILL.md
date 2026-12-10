@@ -5,7 +5,7 @@ description: Request, error and duration (RED) queries for Azure Monitor Workspa
 
 # Trace metrics queries
 
-When using Trace Store for trace samples or contributors, load [trace_investigation](../trace_investigation/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
+When using Trace Store for trace samples or contributors, load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
 
 ## PromQL
 

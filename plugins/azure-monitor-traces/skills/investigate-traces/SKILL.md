@@ -1,5 +1,5 @@
 ---
-name: triage
+name: investigate-traces
 description: Triage broad application symptoms ("my app is slow / flaky / unhealthy") from Azure Monitor Trace Store. Uses bounded trace observations to rank error and latency candidates by observed impact, gathers example trace and analytic evidence for the top candidates, then runs the matching diagnostic skill. Questions already scoped to one operation, dependency, span or before/after window may go straight to that skill.
 ---
 
@@ -11,7 +11,7 @@ rules.
 ## 1. Enter and load the contract
 
 - Broad app symptoms start here; already-scoped questions may enter the matching skill directly.
-- Load [trace_investigation](../trace_investigation/SKILL.md) once before the first query.
+- Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first query.
 - Defaults when absent: the last 6h, frozen as an explicit UTC window. Disclose defaults.
 - `maxFindings` is a nonnegative integer, default 3; 0 means inventory only.
 
@@ -83,8 +83,8 @@ rules.
 ## 6. Dispatch the unresolved winning symptom
 
 - Load and run the receiver now, in the same investigation (report a missing skill rather than
-  substituting a handoff): `latency_root_cause` for delay,
-  `error_blast_radius` for failures, `what_changed` for changes, `agent_behavior_regression`
+  substituting a handoff): `investigate-latency` for delay,
+  `investigate-errors` for failures, `investigate-changes` for changes, `investigate-gen-ai-traces`
   for token or tool behavior.
 - Carry the shortlist, scores, selected `Q`, winning outcome, uncounted tails, exact tail
   predicate, example trace IDs and cohort distinctions in the continuation state, plus one next
@@ -94,7 +94,7 @@ rules.
 
 ## 7. Consolidate and verify
 
-- Consolidate triage and receiver results in the shared answer format.
+- Consolidate investigate-traces and receiver results in the shared answer format.
 - Separate measured indicators from confirmed issues; sparse evidence can yield zero confirmed
   issues. Never fill `maxFindings` with expected behavior.
 - Verify score order, exact cutoffs, scope coverage, winning-outcome evidence and compatible

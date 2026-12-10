@@ -1,5 +1,5 @@
 ---
-name: trace_investigation
+name: trace-investigation-rules
 description: Shared evidence and workflow contract for Azure Monitor Trace Store investigations through Azure MCP Monitor. Load once before querying Trace Store from any diagnostic skill or trace_metrics_query; trace_metrics_query does not need it for PromQL-only requests.
 ---
 

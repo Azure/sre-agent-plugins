@@ -1,11 +1,11 @@
 ---
-name: what_changed
+name: investigate-changes
 description: Compare Azure Monitor Trace Store traces before and after a deployment, or week over week. Quantifies material changes in volume, error indicators, latency, span work, distributions and paths with paired measurements, then investigates the mechanism of each change, including downstream services and parallel branches. Use for "what changed since the deploy", "is this week worse than last week", or post-mortems.
 ---
 
 # What changed
 
-Load [trace_investigation](../trace_investigation/SKILL.md) once before the first trace query;
+Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
 reuse it throughout. Read only the needed section of
 [comparison queries](references/query-patterns.md).
 
@@ -36,7 +36,7 @@ reuse it throughout. Read only the needed section of
   These are whole-trace measurements for traces containing a matching service span, not
   service-span duration or work alone.
 - Apply the shared counting and coverage rules before deltas. An empty cohort gets one same-`P`
-  coverage probe, then run `triage` with the populated window and preserved scope; if
+  coverage probe, then run `investigate-traces` with the populated window and preserved scope; if
   unavailable, report the missing skill. Do not claim an outage from the empty cohort.
 - Relative change from paired values; percentage points (pp) from paired rates and shares;
   excess flags = `after_flags - before_rate * after_rows`.
@@ -91,8 +91,8 @@ reuse it throughout. Read only the needed section of
 
 ## 6. Continue without restarting
 
-For unresolved latency, error or token findings, run `latency_root_cause`,
-`error_blast_radius` or `agent_behavior_regression` now. Carry paired results, frozen windows,
+For unresolved latency, error or token findings, run `investigate-latency`,
+`investigate-errors` or `investigate-gen-ai-traces` now. Carry paired results, frozen windows,
 example traces, the path hypothesis and the caller cap (or `unspecified`). Continuation estimate:
 about 26 trace commands, not a whole-chain ceiling. Reuse completed queries; never reset spent
 calls.

@@ -1,11 +1,11 @@
 ---
-name: agent_behavior_regression
+name: investigate-gen-ai-traces
 description: Explain why an AI agent or GenAI workflow uses more tokens, makes more tool calls, fails more or runs slower, by comparing per-unit GenAI usage and structural paths between two Azure Monitor Trace Store cohorts (for example this week vs last week, or version A vs version B).
 ---
 
 # Agent behavior regression
 
-Load [trace_investigation](../trace_investigation/SKILL.md) once before the first trace query;
+Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
 reuse it throughout. This skill adds GenAI accounting. Read
 [details](references/details.md) only for the section a step names.
 
@@ -49,7 +49,7 @@ reuse it throughout. This skill adds GenAI accounting. Read
    is supported and report the ancestry gap. Always do this for failure or path questions, even
    with 0 failures. Latency only on comparable units -> *Latency*.
 5. A version, model, deploy or workload-mix difference, or an unknown driver, triggers
-   continuation: run `what_changed` (or `latency_root_cause` / `error_blast_radius` for a
+   continuation: run `investigate-changes` (or `investigate-latency` / `investigate-errors` for a
    comparable slowdown or an observed error) before answering.
 
 ## Table rows

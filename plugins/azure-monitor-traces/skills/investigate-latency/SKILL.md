@@ -1,17 +1,17 @@
 ---
-name: latency_root_cause
-description: Answer "why is <operation> slow?" from Azure Monitor Trace Store for an already-selected operation, dependency, span, attribute or parent/descendant scope. Splits the scope into a latency baseline and slow cohorts that differ only in measured latency, runs a critical path per cohort, drills past the first bottleneck to the leaf span that holds the time, and reports a cause per cohort with example trace IDs. For an unscoped "my app is slow", run triage first.
+name: investigate-latency
+description: Answer "why is <operation> slow?" from Azure Monitor Trace Store for an already-selected operation, dependency, span, attribute or parent/descendant scope. Splits the scope into a latency baseline and slow cohorts that differ only in measured latency, runs a critical path per cohort, drills past the first bottleneck to the leaf span that holds the time, and reports a cause per cohort with example trace IDs. For an unscoped "my app is slow", run investigate-traces first.
 ---
 
 # Latency root cause
 
-Load [trace_investigation](../trace_investigation/SKILL.md) once before the first trace query.
+Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query.
 
 Threshold selection and path interpretation are in
 [latency guidance](references/query-shapes.md). Read it when a step says to.
 
-**Entry.** Scoped question, or arriving from `triage`: start at 1. Unscoped ("my app is
-slow", run `triage` first, then return scoped to what it selects. If it is
+**Entry.** Scoped question, or arriving from `investigate-traces`: start at 1. Unscoped ("my app is
+slow", run `investigate-traces` first, then return scoped to what it selects. If it is
 unavailable, report the missing skill rather than substituting a handoff.
 
 Use separate cohorts only when the evidence supports meaningfully different latency behavior;
@@ -112,6 +112,6 @@ do not split a continuous distribution just to fill cohort labels.
    disjoint before giving a combined total, give 1-2 example trace IDs, and label the cause
    measured bottleneck / trace-supported mechanism / causal proof. If the cause is only a
    measured bottleneck, continue into the
-   skill that can advance it (`what_changed` for a version, region or host skew,
-   `error_blast_radius` when errors ride along, `agent_behavior_regression` for model or tool
+   skill that can advance it (`investigate-changes` for a version, region or host skew,
+   `investigate-errors` when errors ride along, `investigate-gen-ai-traces` for model or tool
    spans) and fold its findings into this answer.
