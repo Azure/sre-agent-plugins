@@ -19,8 +19,9 @@ Read only the section the main skill points to.
   tool, model mix, and error-bearing units (each counted once).
 - Strata: compare the same agent across cohorts. A pooled p50 across different agent mixes is
   confounded.
-- Decomposition: `delta = sum(extra inferences) + sum(matched T_after - T_before)`. Value
-  unmatched inferences at that agent's mean, and say how.
+- Decomposition: `delta = sum(after tokens)/N_after - sum(before tokens)/N_before`, where
+  `N` is that cohort's unit count. Split each sum into matched and cohort-only operations.
+  If unmatched inference tokens are estimated from that agent's mean, say so.
 - Missing parents mean a workflow claim is not possible. Repeated tool spans are repetition
   candidates, not retries, until retry attributes or an ordered error sequence confirm them.
 

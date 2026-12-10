@@ -6,9 +6,11 @@ data-integrity rules.
 
 - Resume pending queries with `monitor traces query resume` and the same operation ID and scope
   options. Keep every page, including when a final page is empty.
-- Span aggregation counts all spans of matching traces, so a status-filtered trace selector is
+- Span aggregation may count all spans of matching traces, so a status-filtered trace selector is
   not an error-span count. Critical-path bucket percentiles are not whole-trace percentiles and
-  bucket counts can overlap; rollups are subtotals, not one row per trace.
+  bucket counts can overlap; rollups are subtotals, not one row per trace. These come from the
+  shared trace backend contract; Azure tool descriptions do not restate them, so verify against
+  returned rows before relying on them.
 - Preserve all observations returned for a measurement. Do not discard partial results; report
   their coverage boundary.
 - For span-level conclusions, inspect all available fragments for each selected trace rather than
