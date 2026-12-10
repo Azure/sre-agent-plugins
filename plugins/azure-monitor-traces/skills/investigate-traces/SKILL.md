@@ -93,7 +93,7 @@ rules.
 
 ## 7. Consolidate and verify
 
-- Consolidate investigate-traces and receiver results in the shared answer format.
+- Consolidate triage and receiver results in the shared answer format.
 - Separate measured indicators from confirmed issues; sparse evidence can yield zero confirmed
   issues. Never fill `maxFindings` with expected behavior.
 - Verify score order, exact cutoffs, scope coverage, winning-outcome evidence and compatible

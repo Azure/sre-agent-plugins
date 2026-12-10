@@ -1,6 +1,6 @@
 ---
 name: investigate-latency
-description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with trace IDs. For unscoped "my app is slow", run investigate-traces first.
+description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with trace IDs. For unscoped "my app is slow", run triage first.
 ---
 
 # Investigate latency

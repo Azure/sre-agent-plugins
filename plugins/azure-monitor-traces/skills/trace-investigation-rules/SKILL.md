@@ -73,8 +73,8 @@ rather than improvising its rules.
   `monitor traces query compare-attributes` compare explicit populations or windows; `monitor traces query compare-critical-path` compares
   frozen ID sets. `monitor traces query analyze-top-attributes` answers a different question: selected traces versus their
   complement within one scope. Use the operation whose populations match the question; neither
-  family is a general fallback for the other. Cohort and impact helpers, structured results, a
-  higher query cap and PromQL remain unverified.
+  family is a general fallback for the other. Cohort and impact helpers, structured results and a
+  higher query cap remain unverified.
 - If an optional analysis is unavailable, continue useful supported work and state what could not
   be established. Raw span inspection is not critical-path analysis; paired query results are not
   compare-analysis results.
