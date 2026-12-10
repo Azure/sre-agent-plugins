@@ -1,6 +1,6 @@
 ---
 name: investigate-errors
-description: Measure how widely an error affects an application in Azure Monitor Trace Store. Use for an error message, status code, exception, failing service, or an error seen in a specific trace ID. Counts distinct affected traces against the scoped population per root-operation group, profiles when it started and whether it is still observed, follows propagation through parent spans, and reports impact plus the evidenced mechanism or the missing prerequisite.
+description: Measure an error's impact in Azure Monitor Trace Store traces, including distinct affected traces, timing and propagation. Use for an error message, status, exception, failing service or error in a trace ID; report the evidenced mechanism or blocker.
 ---
 
 # Investigate errors
@@ -21,16 +21,16 @@ reuse it throughout this investigation. Read only the relevant section of
    with any `Q`; both cohorts use the same `S`.
 3. Error-marked span, HTTP status and business failure are separate signals. Discover whether
    span status is represented as numeric `2` or string `Error`; HTTP 200 alone is not
-   error-marked. `Ok`/`Unset` elsewhere does not
-   prove business success. Baseline means "without this signature".
+   error-marked. `Ok`/`Unset` elsewhere does not prove business success. Baseline means
+   "without this signature".
 
 ## Measure prevalence
 
 4. Fetch affected IDs under `S + E` with `monitor traces query run`. Denominator: ALL of `S`
    with no `E` filter, including affected IDs. Analytic baseline, if needed: `S AND NOT E`. Use
    identical UTC windows. Project IDs, stored-root labels, observed starts and needed resources
-   with `--include-spans false`; follow the shared result-completion rules. If coverage is
-   capped, report only the observed sample and do not claim population prevalence or onset.
+   with `--include-spans false`; follow the shared result-completion rules. If coverage is capped,
+   report only the observed sample and do not claim population prevalence or onset.
    For a service-scoped population, an example span-detail pull for local signature grouping is:
 
    ```kql
@@ -43,7 +43,7 @@ reuse it throughout this investigation. Read only the relevant section of
 5. Per label, `100 * affected distinct IDs / selected distinct IDs`. Check affected IDs are a
    subset of selected IDs. Keep unknown or overlapping labels; never sum groups into the
    headline or call labels business transactions. For incomplete results, use only a frozen
-   sample and its intersection, label the rate sample-scoped, or leave it unknown.
+   sample and its intersection, label the resulting rate as sample-scoped, or leave it unknown.
 6. Bucket earliest observed starts locally in integer ns. Report first and last seen, peak and
    the final slice. "First seen" is within this window; whether it is ongoing now is unknown.
 7. From assembled, deduplicated detail, filter spans locally with the same `E`. Count matching
@@ -56,13 +56,12 @@ reuse it throughout this investigation. Read only the relevant section of
    keeping `S`. Store exact paths and distinct ID counts; intersect with the affected and
    without-signature sets for cohort shares. Ancestry is not order; repeated spans are not
    proven retries.
-9. Optionally run `monitor traces query analyze-top-attributes` to compare `S` with the
-   error-marked population and surface associated attributes. Label it an approximation when
-   `E` is narrower than the analysis outcome. Identify a trace-supported failure mechanism, not
-   causality from association.
-10. A handled 404 or default-off fallback does not establish intentional absence. Desired-state
-    conclusions need actual configuration evidence; missing access is a real prerequisite.
-11. If another installed skill can advance the question, run it now: change or regression ->
+9. To compare affected and without-signature populations under `S`, use `monitor traces query compare-attributes`,
+   retaining exact `E` and windows. `monitor traces query analyze-top-attributes` instead compares a selection with its
+   complement; use it only when those are the intended populations. Do not replace `E` with a
+   broader error indicator. Identify a trace-supported failure mechanism, not causality from
+   association.
+10. If another installed skill can advance the question, run it now: change or regression ->
     `investigate-changes`, delay -> `investigate-latency`, tool or token behavior ->
     `investigate-gen-ai-traces`. Keep `P`/`Q` and the original `E`; label extra outcomes
     separately.

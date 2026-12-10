@@ -27,7 +27,7 @@ Read only the section the main skill points to.
 
 ## Structural
 
-- Use the shared contract for evidence integrity; Azure MCP tool descriptions are authoritative
+- Use the shared contract for evidence integrity; Azure MCP Monitor tool descriptions are authoritative
   for query construction.
 - Check parent IDs and timestamps on one example trace per side before claiming a direct call or
   order.
@@ -37,9 +37,10 @@ Read only the section the main skill points to.
 
 ## Latency
 
-- Use `monitor traces query analyze-critical-path` for a cohort when available.
-  Compare-critical-path is pending release; do not invoke preview/unmerged commands or claim a
-  cross-cohort delta. Separate per-cohort analyses are not a comparison. Raw parent/child
-  inspection can support structural observations but is not a critical-path substitute or
-  end-to-end delta.
+- Use `monitor traces query compare-critical-path` when the question compares compatible baseline/current cohorts;
+  use `monitor traces query analyze-critical-path` to analyze one cohort. If only the individual command is exposed,
+  analyze the two cohorts separately with matched settings and label them as separate analyses.
+  If neither command is exposed, state that critical-path analysis is unavailable. Raw
+  parent/child inspection can support structural observations but is not a critical-path
+  substitute or end-to-end delta.
 - Parallel durations or extra spans alone do not prove an end-to-end slowdown.

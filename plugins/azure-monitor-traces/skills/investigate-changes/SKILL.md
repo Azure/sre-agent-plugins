@@ -1,6 +1,6 @@
 ---
 name: investigate-changes
-description: Compare Azure Monitor Trace Store traces before and after a deployment, or week over week. Quantifies material changes in volume, error indicators, latency, span work, distributions and paths with paired measurements, then investigates the mechanism of each change, including downstream services and parallel branches. Use for "what changed since the deploy", "is this week worse than last week", or post-mortems.
+description: Compare Azure Monitor Trace Store traces before and after a deployment or week over week. Measure changes in volume, errors, latency, work and paths, then investigate mechanisms across downstream and parallel branches. Use for deployment comparisons and post-mortems.
 ---
 
 # Investigate changes
@@ -9,12 +9,10 @@ Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once bef
 reuse it throughout. Read only the needed section of
 [comparison queries](references/query-patterns.md).
 
-## 1. Freeze workspace, windows and population
+## 1. Choose comparison defaults
 
-- Default `P`: `Traces`, grouped by stored root name. A narrower supplied predicate stays
-  unchanged. `root_span_name` is a grouping label, not a guarantee that every requested
-  operation is a root.
-- Explicit UTC windows. Weekly default: the last completed UTC hour vs
+- Without a supplied `P`, use `Traces` grouped by stored root name.
+- Weekly default: the last completed UTC hour vs
   the same hour seven days earlier, labelled a matched-hour sample. Since-deploy: equal
   before/after durations, shortened together if needed.
 - Longer periods need matching daily slices; apply the shared slice aggregation rules.
@@ -22,23 +20,23 @@ reuse it throughout. Read only the needed section of
 ## 2. Measure complete, comparable evidence
 
 - Pair volume, `success_rate < 100`, p50/p95/p99 duration and `sum(span_count)` per window.
-  `analyze-compare-statistics` is pending release; do not invoke a preview/unmerged command.
-  Run paired `query run` calls for that scope and those windows, returning raw rows for local
-  statistics; label these as paired query results, not compare-statistics analysis. Never assign
-  windows by arrival.
+  For same-population before/after statistics, use `monitor traces query compare-statistics` with matching summarize
+  aliases/grouping and the flat inputs described in the shared reference. Paired `monitor traces query run`
+  calls are useful for raw-row inspection or statistics outside that comparison; label results
+  accurately, and label incomplete results as observed samples, not full populations. Never
+  assign windows by arrival.
   For a service-scoped population, the raw trace-row selector can be:
 
   ```kql
   Traces | project trace_id, duration_nano, success_rate, span_count $$ <<Traces | where ['span.service.name'] == 'checkout'>>
   ```
 
-  Replace `checkout` with the requested service, preserve every trace and span predicate in `P`,
-  and reuse the selector for both explicit windows.
-  These are whole-trace measurements for traces containing a matching service span, not
-  service-span duration or work alone.
+  Adapt this selector for the requested service and preserve every trace and span predicate in
+  `P`; reuse the resulting selector for both explicit windows. These are whole-trace measurements
+  for traces containing a matching service span, not service-span duration or work alone.
 - Apply the shared counting and coverage rules before deltas. An empty cohort gets one same-`P`
-  coverage probe, then run `investigate-traces` with the populated window and preserved scope; if
-  unavailable, report the missing skill. Do not claim an outage from the empty cohort.
+  coverage probe, then load and run `investigate-traces` with the populated window and preserved scope.
+  If unavailable, report the missing skill. Do not claim an outage from the empty cohort.
 - Relative change from paired values; percentage points (pp) from paired rates and shares;
   excess flags = `after_flags - before_rate * after_rows`.
 
@@ -51,15 +49,17 @@ reuse it throughout. Read only the needed section of
   otherwise report observations and qualify weak or sparse evidence rather than calling it a
   confirmed regression.
 - Rank excess flags, then latency, then volume or mix. Give before/after values, relative
-  percent, and pp for rates and shares. A zero baseline means new or not observed, not
-  infinity. New scenario roots are not comparable regressions.
-- `analyze-compare-attributes` is pending release; do not invoke a preview/unmerged command.
-  Continue with paired statistics and GenAI usage and tool-unit checks across the same cohorts,
-  separating model or workload mix from per-inference change, but report attribute-shift
-  analysis as unavailable rather than describing those checks as compare-attributes analysis.
-- Do not invoke compare-statistics, compare-attributes, or compare-critical-path until the
-  corresponding command is included in a released package. Paired query results and separate
-  critical-path analyses remain useful but are not compare-analysis results.
+  percent, and pp for rates and shares. New scenario roots are not comparable regressions.
+- For attribute distributions across the same before/after populations, use `monitor traces query compare-attributes`
+  (after as current, before as compare). Reconcile its cohort totals with the paired
+  `sum(span_count)`; if they disagree, use the paired distributions instead. Compare GenAI
+  usage and tool units across the same cohorts, separating model or workload mix from
+  per-inference change.
+- Check that each compare command is exposed before invoking it. If `monitor traces query compare-statistics` is
+  unavailable, paired `monitor traces query run` can still provide supported statistics. If
+  `monitor traces query compare-attributes` is unavailable, continue with paired statistics and known GenAI usage
+  checks; report attribute-shift analysis as unavailable rather than describing paired query
+  results as compare-attributes analysis.
 
 ## 4. Test paths and the leading hypothesis
 
@@ -76,17 +76,16 @@ reuse it throughout. Read only the needed section of
 ## 5. Dig below the implicated operation
 
 - A long wrapper locates elapsed time, not its cause. Inspect bounded before and after
-  example traces across downstream services and parallel branches. When exposed,
-  `analyze-compare-critical-path` is pending release; do not invoke a preview/unmerged command.
-  If `analyze-critical-path` is available, run
-  it separately for both windows with matched settings and label the result as two analyses,
-  not a compare-analysis result. If neither is exposed, continue supported paired statistics
-  and example-trace inspection; do not infer critical-path time or an equivalent comparison
-  from them. State which analysis was unavailable.
+  example traces across downstream services and parallel branches. For a before/after critical
+  path comparison, use `monitor traces query compare-critical-path` with the matching population and both windows. For
+  one-cohort analysis, use `monitor traces query analyze-critical-path`; if only that tool is exposed, run it
+  separately on bounded explicit IDs for both windows and label the results as two analyses, not
+  a comparison. If neither is exposed, continue supported paired statistics and example-trace
+  inspection; do not infer critical-path time or an equivalent comparison from them. State which
+  analysis was unavailable.
 - Assemble exact IDs before comparing counts; otherwise label each as observed or lower bound.
   Incomplete example traces cannot support exact workload ratios.
-- Union overlapping intervals; never sum nested or parallel durations as wall time. When
-  children account for the delay, descend again without being asked. Inspect leaf attributes,
+- When children account for the delay, descend again without being asked. Inspect leaf attributes,
   errors, events and links before declaring a boundary. An open span proves neither CPU nor I/O.
 - Give trace and span IDs, actual parent/child relations, operation, service and timing; state
   exactly what was checked, missing or inaccessible.
@@ -103,6 +102,6 @@ calls.
 
 Bottom line, a before/after table of at most 3 rows, concrete operation and ID evidence, and the
 exact windows and scope. Keep detailed calculations internal. Test workload and instrumentation
-confounding before attributing a regression or extra work. Name the skills executed. If blocked
-or out of budget, name the installed skill that can advance the investigation, or the exact
-blocker. Do not stop at a diff.
+confounding before attributing a regression or extra work. Name the skills executed. If blocked or
+out of budget, name the installed skill that can advance the investigation, or the exact blocker.
+Do not stop at a diff.

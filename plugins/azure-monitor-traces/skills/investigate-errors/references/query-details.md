@@ -1,7 +1,7 @@
 # Error query details
 
 Read only the relevant section. The shared contract owns tool mechanics and evidence integrity;
-the Azure MCP Monitor descriptions are authoritative for command inputs and query construction.
+the Azure MCP Monitor tool descriptions are authoritative for command inputs and query construction.
 This file supplies error-specific population, timing and propagation decisions.
 
 ## Impact, timing and contributing errors
@@ -28,9 +28,10 @@ Store exact paths and unioned IDs, including complete zero matches. Parent IDs e
 recorded direct links; ancestry is any depth, not order or cause. Repetition needs distinct span
 IDs and is not retry evidence on its own.
 
-An optional `analyze-top-attributes` comparison should compare the overall population `S` with
-the selected error cohort over the same windows. Zero selection despite observed errors is
-unusable, not recovery. Associations do not prove the initiating cause.
+`monitor traces query analyze-top-attributes` compares an expressible selection in `S` with its complement over the same
+windows, not the selection with all of `S`. Use it when that is the intended comparison; it is not
+a general substitute for independent population comparisons. Zero selection despite observed
+errors is unusable, not recovery. Associations do not prove the initiating cause.
 
 For handled 404s, distinguish a missing record from explicit disablement: catching NotFound and
 defaulting a feature off proves handling, not intent. Intent needs the relevant configuration.

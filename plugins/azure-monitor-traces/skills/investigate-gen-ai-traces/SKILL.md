@@ -1,6 +1,6 @@
 ---
 name: investigate-gen-ai-traces
-description: Explain why an AI agent or GenAI workflow uses more tokens, makes more tool calls, fails more or runs slower, by comparing per-unit GenAI usage and structural paths between two Azure Monitor Trace Store cohorts (for example this week vs last week, or version A vs version B).
+description: Investigate GenAI trace cohorts to explain changes in per-unit token usage, tool calls, failures or latency for an agent or workflow.
 ---
 
 # Investigate GenAI traces
@@ -41,9 +41,9 @@ reuse it throughout. This skill adds GenAI accounting. Read
    still be attributed to the producing inference span. Token/cache field names are
    schema-dependent; omit unexposed fields rather than assuming these names are present.
 3. Answer the direct question (tokens per unit, error counts, latency).
-4. Compare-attributes is pending release; do not invoke preview/unmerged commands. Report
-   attribute-shift analysis as unavailable. Then run one supported check of the observed
-   candidate: test a path hypothesis
+4. Run `monitor traces query compare-attributes` when exposed, using the same scope and
+   flat current and baseline query/window inputs from the shared reference. If unavailable, report attribute-shift analysis as
+   unavailable. Then run one supported check of the observed candidate: test a path hypothesis
    within trace units -> *Structural*. If no path
    delta exists, or units are correlation-only across traces, run the discriminating check that
    is supported and report the ancestry gap. Always do this for failure or path questions, even

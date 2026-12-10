@@ -6,23 +6,9 @@ parameters. This reference keeps comparison-specific measurement and interpretat
 
 ## Paired metrics
 
-Compare-statistics is pending release; do not invoke preview/unmerged commands. Use matching
-measurements and grouping keys for both cohorts and label sampled or incomplete results
-accurately. Local MCP tests verify query forwarding, not backend aggregation or root-label
-semantics.
-
-If compare-statistics is unavailable, use paired `monitor traces query run` calls with identical
-population and windows on each side. Return raw trace rows, then calculate counts, percentiles
-and sums locally. Choose grouping fields that represent the user's population;
-`root_span_name` is not a universal operation label. This fallback does not reproduce
-compare-statistics analysis semantics. Deduplicate by `trace_id` before counting and keep the
-first paired percentile estimates as the comparison source.
-
-## Time-separated distributions
-
-Compare-attributes is pending release; do not invoke preview/unmerged commands. Until a released
-command is verified, report attribute-shift analysis as unavailable and use only supported
-paired statistics.
+For the paired raw-row fallback, deduplicate by `trace_id` before counting and
+keep the first paired percentile estimates as the comparison source. Choose grouping fields
+that represent the user's population; `root_span_name` is not a universal operation label.
 
 ## GenAI usage pairs
 
@@ -30,12 +16,6 @@ Pair per-inference input/output usage and classified tool counts from the produc
 spans. Use matching verified trace or labelled-record denominators per window, and compare
 model and workload mix alongside per-inference usage. Unknown ownership or coverage means usage
 is unavailable in the inspected data, not absent from the workspace.
-
-## Path pairs
-
-Compare observed forward and reverse paths, repetitions and shared ancestors within the same
-population in both windows. Use returned path rows only as documented by the query endpoint. Do
-not treat raw rows or locally grouped counts as a specialized compare or path analysis.
 
 ## Discriminating confirmation
 

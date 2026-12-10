@@ -1,6 +1,6 @@
 ---
 name: investigate-traces
-description: Triage broad application symptoms ("my app is slow / flaky / unhealthy") from Azure Monitor Trace Store. Uses bounded trace observations to rank error and latency candidates by observed impact, gathers example trace and analytic evidence for the top candidates, then runs the matching diagnostic skill. Questions already scoped to one operation, dependency, span or before/after window may go straight to that skill.
+description: Triage broad application symptoms ("my app is slow / flaky / unhealthy") from Azure Monitor Trace Store traces. Rank observed error and latency candidates, gather evidence, and run the matching diagnostic skill. Scoped or before/after questions may enter that skill directly.
 ---
 
 # Investigate traces
@@ -26,9 +26,9 @@ rules.
 
 ## 3. Observe bounded scopes and error indicators
 
-- Capture bounded records of `P` with `monitor traces query run`, projecting `trace_id`,
-  `duration_nano`, `success_rate` and the scope and start fields you need. Apply the shared
-  sampling and refinement rules; disclose any cap.
+- Capture bounded records of `P` with `monitor traces query run`, explicitly projecting `trace_id`,
+  `duration_nano`, `success_rate` and the scope and start fields you need, even for inventory
+  with `maxFindings=0`. Apply the shared sampling and refinement rules; disclose any cap.
 - Discover candidate `Q` from observed service, span operation, path or attributes. Root labels
   are optional grouping, not a forced `P`.
 - Build a distinct service/operation/path shortlist before deep drilling. If one sample is
@@ -44,7 +44,7 @@ rules.
 
 - Measure each candidate scope's error and delay signals in its declared observation set.
   Volume alone does not choose the first investigation.
-- Use each scope's own usable p95, or the applicable SLO. A capped sample's p95 is
+- Use each observed scope's own usable p95, or the applicable SLO. A capped sample's p95 is
   sample-scoped, not a full-population percentile. Keep the outcome cohorts disjoint at
   integer precision. A matching-span metric measures the matching spans, not the containing
   trace. Zero observed
@@ -63,29 +63,28 @@ rules.
 - Pick one example trace from retained observations under `P + Q +` the winning outcome. Do not add
   an error-span filter to improve the story.
 - Run ONE analytic, not both:
-  - **Distinguishing attributes**: when exposed, use `monitor traces query
-    analyze-top-attributes` to compare `P + Q` with the selected error or latency cohort over the
-    same windows. Skip empty cohorts. Its values are span associations, not trace totals or
-    causal proof.
-  - **Latency**: when exposed, `monitor traces query analyze-critical-path` on a bounded batch of selected
-    distinct IDs under one compatible operation, outcome and window, grouped by the service and
-    operation relevant to the question. Stratify mixed operations. Report returned bucket
-    percentiles, not raw maxima or exact path shares.
-- Before either call, check that its exact command is exposed by the connected server. If
-  `analyze-top-attributes` is unavailable, continue with the already measured candidates and
-  receiver-skill work; do not describe query-run results as top-attributes analysis. If
-  `analyze-critical-path` is unavailable, continue the receiver's supported query and example
-  trace work, but do not report critical-path buckets or shares. If neither analytic is
-  available, disclose the missing analyses and report only supported observations.
+  - **Distinguishing attributes**: for an explicit winning-outcome vs baseline comparison, use
+    `monitor traces query compare-attributes` under the same `P + Q`. `monitor traces query analyze-top-attributes` is for selected traces vs
+    their complement; use it only when that is the intended baseline and matches those cohorts.
+    Skip empty cohorts. Values are span associations, not trace totals or causal proof.
+  - **Latency**: use `monitor traces query compare-critical-path` to compare compatible selected cohorts; use
+    `monitor traces query analyze-critical-path` to analyze one cohort. Separate individual analyses may describe
+    each cohort when comparison is unavailable, but do not claim a cohort delta. Keep grouping
+    and population boundaries aligned, pass at most 1,000 distinct IDs per side, disclose
+    incomplete selection, and stratify mixed operations. Report bucket percentiles, not raw
+    maxima or exact path shares.
+- Check the selected command is exposed. If only individual critical-path analysis is available,
+  analyze the winning cohort without claiming a cohort delta. If no suitable analytic is available,
+  disclose the missing analysis and continue the receiver's supported query and example-trace work.
 - Keep the measured error cohort (`success_rate < 100` vs `== 100`) separate from the analytic
   selector (`error_rate > 0`). Their equivalence is not established; never swap them silently.
 
 ## 6. Dispatch the unresolved winning symptom
 
-- Load and run the receiver now, in the same investigation (report a missing skill rather than
-  substituting a handoff): `investigate-latency` for delay,
+- Load and run the receiver now, in the same investigation: `investigate-latency` for delay,
   `investigate-errors` for failures, `investigate-changes` for changes, `investigate-gen-ai-traces`
   for token or tool behavior.
+- If the receiver cannot be loaded, report the missing skill rather than substituting a handoff.
 - Carry the shortlist, scores, selected `Q`, winning outcome, uncounted tails, exact tail
   predicate, example trace IDs and cohort distinctions in the continuation state, plus one next
   query that discriminates the driver.

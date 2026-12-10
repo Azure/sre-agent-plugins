@@ -4,23 +4,27 @@ Use the available Azure MCP Monitor tool descriptions for command selection deta
 query construction, limits and continuation. This reference covers only shared measurement and
 data-integrity rules.
 
-- Resume pending queries with `monitor traces query resume` and the same operation ID and scope
-  options. Keep every page, including when a final page is empty.
-- Span aggregation may count all spans of matching traces, so a status-filtered trace selector is
-  not an error-span count. Critical-path bucket percentiles are not whole-trace percentiles and
-  bucket counts can overlap; rollups are subtotals, not one row per trace. These come from the
-  shared trace backend contract; Azure tool descriptions do not restate them, so verify against
-  returned rows before relying on them.
-- Preserve all observations returned for a measurement. Do not discard partial results; report
-  their coverage boundary.
+- Same-span conditions use chained `where` clauses; `$$` inside a membership block means
+  different spans. Trace projections belong at the top level, with `--include-spans true` for spans.
+- Resume pending query and analysis calls, including independent comparisons, using
+  the same operation ID and required scope parameters. Preserve all pages, including when a
+  final page is empty.
+- Current `monitor traces query analyze-critical-path` takes explicit `--trace-ids` and a window. Use at most 1,000
+  distinct IDs; disclose samples and never treat incomplete discovery as a full cohort.
+- Use a compare command only when the connected server lists it. Comparison tools expose backend `compareTo` through flat MCP arguments, not a nested object.
+  Choose them by the question: `monitor traces query compare-statistics` and `monitor traces query compare-attributes` compare explicit
+  current/baseline populations or windows; `monitor traces query compare-critical-path` compares frozen ID sets.
+  `monitor traces query analyze-top-attributes` instead compares a selected subset with its complement in one scope. Use
+  whichever operation matches the intended populations; neither is a general fallback for the
+  other. For statistics/attributes, current/after uses `--query`, `--start-time`, `--end-time`;
+  baseline/before uses `--compare-query`, `--compare-start-time`, `--compare-end-time`. Keep both windows
+  explicit and the same workspace and `P`/`Q`. Statistics use matching aliases/grouping;
+  attributes use population filters. Comparison CPA requires `--trace-ids`/`--compare-trace-ids`, not
+  query filters: discover IDs with `monitor traces query run`, then reuse the frozen sets and both windows,
+  at most 1,000 distinct IDs per side. Incomplete discovery remains a sample, not a full cohort.
+- Azure MCP Monitor has no Portal link builder; do not construct Explorer or waterfall URLs.
 - For span-level conclusions, inspect all available fragments for each selected trace rather than
-  filtering away parent or root spans. Deduplicate by `(trace_id, span_id)` while retaining
-  conflicting observations.
-- Treat truncation, partial results and row caps as incomplete coverage. Report observed counts as
-  samples or lower bounds when appropriate. Null aggregates do not prove absence.
+  filtering away parent or root spans. Null aggregates do not prove absence.
 - Do not average slice percentiles or sum overlapping root-label groups. Add time-slice counts
   only when trace membership is known to be disjoint; otherwise deduplicate the union of trace IDs
   or report overlapping record counts.
-- Keep population and time-window choices consistent across comparisons. If a query shape or
-  backend behavior is not established by its tool description, validate it against a known trace
-  before relying on it.

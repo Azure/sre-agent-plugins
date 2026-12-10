@@ -1,18 +1,17 @@
 ---
 name: investigate-latency
-description: Answer "why is <operation> slow?" from Azure Monitor Trace Store for an already-selected operation, dependency, span, attribute or parent/descendant scope. Splits the scope into a latency baseline and slow cohorts that differ only in measured latency, runs a critical path per cohort, drills past the first bottleneck to the leaf span that holds the time, and reports a cause per cohort with example trace IDs. For an unscoped "my app is slow", run investigate-traces first.
+description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with trace IDs. For unscoped "my app is slow", run investigate-traces first.
 ---
 
 # Investigate latency
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query.
 
-Threshold selection and path interpretation are in
-[latency guidance](references/query-shapes.md). Read it when a step says to.
+Read [latency guidance](references/query-shapes.md) for path analysis in steps 5-7.
 
 **Entry.** Scoped question, or arriving from `investigate-traces`: start at 1. Unscoped ("my app is
-slow", run `investigate-traces` first, then return scoped to what it selects. If it is
-unavailable, report the missing skill rather than substituting a handoff.
+slow"): load and run `investigate-traces`, then return scoped to what it selects.
+If it is unavailable, report the missing skill rather than substituting a handoff.
 
 Use separate cohorts only when the evidence supports meaningfully different latency behavior;
 do not split a continuous distribution just to fill cohort labels.
@@ -60,17 +59,17 @@ do not split a continuous distribution just to fill cohort labels.
    matching-span duration observations instead. Replace the service and boundary with the
    selected scope and step 2's cohort boundary.
 4. **IDs per cohort.** One pull each (`--include-spans false`). Describe how cohort size and
-   sampling limit generalization; say "k of k examined" when appropriate. Do not present
-   incomplete discovery as a full cohort. Stop only at `n = 0`.
-5. **Critical path per cohort.** First check whether `monitor traces query analyze-critical-path`
-   is exposed. When available, analyze each cohort's distinct IDs using grouping that matches the
-   scoped operation. Request root rollups when needed to estimate unattributed time.
-   The compare-critical-path command is pending release; do not invoke it from a preview or
-   unmerged server. Run individual analyses separately for H and S only when available, and label
-   them as separate analyses, not a compare-analysis result. Without released compare-critical-path
-   output, do not calculate a cross-cohort bottleneck delta; choose a high-duration span from a
-   slow example trace only as an inspection target.
-   - If neither analysis command is exposed, do not emulate either analysis with `query run`.
+   sampling limit generalization; say "k of k examined" when appropriate. Pass at most 1,000
+   distinct IDs per cohort to critical-path tools; do not present incomplete discovery as a full
+   cohort. Stop only at `n = 0`.
+5. **Critical path per cohort.** For a baseline-vs-slow-cohort comparison, use
+   `monitor traces query compare-critical-path` with their selected IDs, explicit windows and matching grouping. For
+   one-cohort analysis, use `monitor traces query analyze-critical-path`. If only individual analysis is available,
+   run it separately for H and S with matching settings and label them as separate analyses, not
+   a cohort comparison. Without compare-critical-path output, do not calculate a cross-cohort
+   bottleneck delta; choose a high-duration span from a slow example trace only as an inspection
+   target.
+   - If neither analysis command is exposed, do not emulate either analysis with `monitor traces query run`.
      Continue supported duration-distribution, path and example-trace work where useful, but
      report that no critical-path buckets or cohort comparison are available.
    - With critical-path output, read `E` (trace duration) and idle time from root metrics. Idle
@@ -100,10 +99,10 @@ do not split a continuous distribution just to fill cohort labels.
 7. **Paths and attributes.** Compare path prevalence and latency per cohort using NEW / GONE /
    REPEATS / SLOWER labels; read ancestry from step 6's span list and count traces on the path
    in both cohorts. Then
-   when exposed, `monitor traces query analyze-top-attributes`, slow selection vs `P`, for
-   skewed host, region, version or database attributes. If unavailable, report that attribute
-   analysis could not be performed and retain only supported path-prevalence and example-trace
-   evidence.
+   use `monitor traces query compare-attributes` on those exact cohorts to compare host, region, version or database
+   shifts. `monitor traces query analyze-top-attributes` instead compares a selection with its complement; use it only when
+   that represents the same cohorts. Otherwise report missing attribute analysis and retain
+   supported path and example-trace evidence.
 8. **Loop, bounded.** Pick the one query that could disprove the top cause, run it, keep or
    change the hypothesis. Stop when the top cause stops changing or at the stage allowance.
    Say what you tested.
