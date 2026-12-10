@@ -11,7 +11,7 @@ data-integrity rules.
   final page is empty.
 - Current `monitor traces query analyze-critical-path` takes explicit `--trace-ids` and a window. Use at most 1,000
   distinct IDs; disclose samples and never treat incomplete discovery as a full cohort.
-- Use a compare command only when the connected server lists it. Comparison tools expose backend `compareTo` through flat MCP arguments, not a nested object.
+- Comparison tools expose backend `compareTo` through flat MCP arguments, not a nested object.
   Choose them by the question: `monitor traces query compare-statistics` and `monitor traces query compare-attributes` compare explicit
   current/baseline populations or windows; `monitor traces query compare-critical-path` compares frozen ID sets.
   `monitor traces query analyze-top-attributes` instead compares a selected subset with its complement in one scope. Use
@@ -22,7 +22,6 @@ data-integrity rules.
   attributes use population filters. Comparison CPA requires `--trace-ids`/`--compare-trace-ids`, not
   query filters: discover IDs with `monitor traces query run`, then reuse the frozen sets and both windows,
   at most 1,000 distinct IDs per side. Incomplete discovery remains a sample, not a full cohort.
-- Check that each Portal link command is exposed before invoking it.
 - `monitor traces portal explorer get` takes the workspace ARM `--resource-id` and frozen
   investigation bounds as UTC `--start-time` and `--end-time`. Translate representable population
   filters into JSON `--filters`; keep same-span conditions in one `spanGroups[].filters`

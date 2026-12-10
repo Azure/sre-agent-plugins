@@ -55,7 +55,7 @@ reuse it throughout. Read only the needed section of
   `sum(span_count)`; if they disagree, use the paired distributions instead. Compare GenAI
   usage and tool units across the same cohorts, separating model or workload mix from
   per-inference change.
-- Check that each compare command is exposed before invoking it. If `monitor traces query compare-statistics` is
+- If `monitor traces query compare-statistics` is
   unavailable, paired `monitor traces query run` can still provide supported statistics. If
   `monitor traces query compare-attributes` is unavailable, continue with paired statistics and known GenAI usage
   checks; report attribute-shift analysis as unavailable rather than describing paired query

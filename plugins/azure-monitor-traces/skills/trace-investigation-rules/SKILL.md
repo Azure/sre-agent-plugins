@@ -58,8 +58,7 @@ rather than improvising its rules.
 ## 4. Choose evidence and assess coverage
 
 - Use the query and analysis tools that match the measurement: query results for observed
-  populations and specialized analysis commands for their named analyses. Check that optional
-  analysis commands are exposed before invoking them.
+  populations and specialized analysis commands for their named analyses.
 - Start broad investigations with bounded observations, then refine only when evidence warrants
   it. Freeze one observation set per measurement so numerator, denominator and tails agree.
   Disclose when a refined or sampled set changes the boundary.

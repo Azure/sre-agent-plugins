@@ -73,7 +73,7 @@ rules.
     and population boundaries aligned, pass at most 1,000 distinct IDs per side, disclose
     incomplete selection, and stratify mixed operations. Report bucket percentiles, not raw
     maxima or exact path shares.
-- Check the selected command is exposed. If only individual critical-path analysis is available,
+- If only individual critical-path analysis is available,
   analyze the winning cohort without claiming a cohort delta. If no suitable analytic is available,
   disclose the missing analysis and continue the receiver's supported query and example-trace work.
 - Keep the measured error cohort (`success_rate < 100` vs `== 100`) separate from the analytic

@@ -41,7 +41,7 @@ reuse it throughout. This skill adds GenAI accounting. Read
    still be attributed to the producing inference span. Token/cache field names are
    schema-dependent; omit unexposed fields rather than assuming these names are present.
 3. Answer the direct question (tokens per unit, error counts, latency).
-4. Run `monitor traces query compare-attributes` when exposed, using the same scope and
+4. Run `monitor traces query compare-attributes` using the same scope and
    flat current and baseline query/window inputs from the shared reference. If unavailable, report attribute-shift analysis as
    unavailable. Then run one supported check of the observed candidate: test a path hypothesis
    within trace units -> *Structural*. If no path
