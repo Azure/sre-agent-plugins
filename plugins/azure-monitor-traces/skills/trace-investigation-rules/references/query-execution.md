@@ -22,7 +22,16 @@ data-integrity rules.
   attributes use population filters. Comparison CPA requires `--trace-ids`/`--compare-trace-ids`, not
   query filters: discover IDs with `monitor traces query run`, then reuse the frozen sets and both windows,
   at most 1,000 distinct IDs per side. Incomplete discovery remains a sample, not a full cohort.
-- Azure MCP Monitor has no Portal link builder; do not construct Explorer or waterfall URLs.
+- Check that each Portal link command is exposed before invoking it.
+- `monitor traces portal explorer get` takes the workspace ARM `--resource-id` and frozen
+  investigation bounds as UTC `--start-time` and `--end-time`. Translate representable population
+  filters into JSON `--filters`; keep same-span conditions in one `spanGroups[].filters`
+  group. For Error spans use `{"field":"status.code","values":["Error"]}` in that group.
+- `monitor traces portal details get` takes the workspace ARM `--resource-id`, selected
+  `--trace-id` and actual trace start as UTC `--start-time`. Never replace the actual trace start
+  with investigation bounds. Optional `--event-id` is a telemetry event ID, not a span ID.
+  Include the returned `url` and any `scopeNotice`; disclose broader or unverified UI scope
+  when a predicate cannot be represented.
 - For span-level conclusions, inspect all available fragments for each selected trace rather than
   filtering away parent or root spans. Null aggregates do not prove absence.
 - Do not average slice percentiles or sum overlapping root-label groups. Add time-slice counts

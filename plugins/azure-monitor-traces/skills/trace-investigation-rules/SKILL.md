@@ -110,5 +110,7 @@ missing evidence; at most 3 table rows with units; 1-2 exact trace or operation 
 and coverage; and a qualified mechanism or precise unresolved boundary. Keep full queries, time
 buckets and the call ledger internal. Include continuation results in this one answer.
 
-Portal link builders are not exposed by the Azure MCP Monitor tools; do not construct Explorer or
-waterfall URLs. Report that boundary and retain evidence IDs.
+Before answering, within the caller's remaining budget, build an Explorer link for the investigated
+scope with `monitor traces portal explorer get` and transaction Details links for selected example traces with
+`monitor traces portal details get`, following the shared query reference. Include returned URLs, not
+invented links. If a builder or budget is unavailable, report that boundary and retain evidence IDs.
