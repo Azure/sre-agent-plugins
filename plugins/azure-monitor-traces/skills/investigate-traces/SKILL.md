@@ -3,7 +3,7 @@ name: investigate-traces
 description: Triage broad application symptoms ("my app is slow / flaky / unhealthy") from Azure Monitor Trace Store. Uses bounded trace observations to rank error and latency candidates by observed impact, gathers example trace and analytic evidence for the top candidates, then runs the matching diagnostic skill. Questions already scoped to one operation, dependency, span or before/after window may go straight to that skill.
 ---
 
-# Triage an app
+# Investigate traces
 
 Own detection, observation-scoped ranking and the first evidence dispatch. Inherit the shared
 rules.

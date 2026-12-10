@@ -3,7 +3,7 @@ name: investigate-latency
 description: Answer "why is <operation> slow?" from Azure Monitor Trace Store for an already-selected operation, dependency, span, attribute or parent/descendant scope. Splits the scope into a latency baseline and slow cohorts that differ only in measured latency, runs a critical path per cohort, drills past the first bottleneck to the leaf span that holds the time, and reports a cause per cohort with example trace IDs. For an unscoped "my app is slow", run investigate-traces first.
 ---
 
-# Latency root cause
+# Investigate latency
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query.
 

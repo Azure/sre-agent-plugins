@@ -3,7 +3,7 @@ name: investigate-changes
 description: Compare Azure Monitor Trace Store traces before and after a deployment, or week over week. Quantifies material changes in volume, error indicators, latency, span work, distributions and paths with paired measurements, then investigates the mechanism of each change, including downstream services and parallel branches. Use for "what changed since the deploy", "is this week worse than last week", or post-mortems.
 ---
 
-# What changed
+# Investigate changes
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
 reuse it throughout. Read only the needed section of
@@ -32,7 +32,8 @@ reuse it throughout. Read only the needed section of
   Traces | project trace_id, duration_nano, success_rate, span_count $$ <<Traces | where ['span.service.name'] == 'checkout'>>
   ```
 
-  Reuse this selector for both explicit windows, replacing `checkout` with the requested service.
+  Replace `checkout` with the requested service, preserve every trace and span predicate in `P`,
+  and reuse the selector for both explicit windows.
   These are whole-trace measurements for traces containing a matching service span, not
   service-span duration or work alone.
 - Apply the shared counting and coverage rules before deltas. An empty cohort gets one same-`P`
@@ -64,7 +65,8 @@ reuse it throughout. Read only the needed section of
 
 - Within `P`, sample span vocabulary, then pair forward and reverse ancestry, repetition and
   shared-ancestor counts. Raw rows or locally grouped counts are not specialized compare or
-  path analysis. a discriminating confirmation: compare affected-path vs all-affected fractions, or
+  path analysis.
+- Reserve a discriminating confirmation: compare affected-path vs all-affected fractions, or
   test a disjoint workload partition against the pool delta. For latency, floor the before p95
   to integer ns before applying the shared cutoff rule. Revise disproved hypotheses.
 - Working estimate: about 13 base and 16 path trace commands, including failures and resumes.

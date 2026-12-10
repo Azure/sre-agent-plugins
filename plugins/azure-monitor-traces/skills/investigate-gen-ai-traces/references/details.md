@@ -1,4 +1,4 @@
-# Agent behavior regression: details
+# Investigate GenAI traces: details
 
 Read only the section the main skill points to.
 

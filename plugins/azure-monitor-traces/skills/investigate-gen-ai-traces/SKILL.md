@@ -3,7 +3,7 @@ name: investigate-gen-ai-traces
 description: Explain why an AI agent or GenAI workflow uses more tokens, makes more tool calls, fails more or runs slower, by comparing per-unit GenAI usage and structural paths between two Azure Monitor Trace Store cohorts (for example this week vs last week, or version A vs version B).
 ---
 
-# Agent behavior regression
+# Investigate GenAI traces
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
 reuse it throughout. This skill adds GenAI accounting. Read

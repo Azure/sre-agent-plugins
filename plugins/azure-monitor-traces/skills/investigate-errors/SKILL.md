@@ -3,10 +3,11 @@ name: investigate-errors
 description: Measure how widely an error affects an application in Azure Monitor Trace Store. Use for an error message, status code, exception, failing service, or an error seen in a specific trace ID. Counts distinct affected traces against the scoped population per root-operation group, profiles when it started and whether it is still observed, follows propagation through parent spans, and reports impact plus the evidenced mechanism or the missing prerequisite.
 ---
 
-# Error blast radius
+# Investigate errors
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query;
-reuse it throughout this investigation.
+reuse it throughout this investigation. Read only the relevant section of
+[error query details](references/query-details.md).
 
 ## Choose the signature
 
