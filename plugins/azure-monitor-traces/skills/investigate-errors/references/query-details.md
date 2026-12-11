@@ -38,8 +38,8 @@ Pick one evidenced ancestor and, if present, one descendant or repeated-operatio
 from actual parent IDs. At most two bounded follow-ups, keeping `S`.
 
 Store exact paths and unioned IDs, including complete zero matches. Parent IDs establish
-recorded direct links; ancestry is any depth, not order or cause. Repetition needs distinct span
-IDs and is not retry evidence on its own.
+recorded direct links; ancestry is any depth, not order or cause. Repetition requires distinct
+`(trace_id, span.span_id)` pairs and is not retry evidence on its own.
 
 `monitor traces query analyze-top-attributes` compares an expressible selection in `S` with its complement over the same
 windows, not the selection with all of `S`. Use it when that is the intended comparison; it is not

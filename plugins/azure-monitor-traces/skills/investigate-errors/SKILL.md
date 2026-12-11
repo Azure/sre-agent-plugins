@@ -46,9 +46,10 @@ reuse it throughout this investigation. Read only the relevant section of
 ## Follow propagation
 
 8. From observed parent IDs, run at most TWO bounded ancestor/descendant or repetition tests,
-   keeping `S`. Store exact paths and distinct ID counts; intersect with the affected and
-   without-signature sets for cohort shares. Ancestry is not order; repeated spans are not
-   proven retries.
+   keeping `S`. For repetition, require distinct `(trace_id, span.span_id)` pairs from projected
+   spans, not repeated `$$` clauses. Store exact paths and distinct ID counts; intersect with the
+   affected and without-signature sets for cohort shares. Ancestry is not order; repeated spans
+   are not proven retries.
 9. To compare affected and without-signature populations under `S`, use `monitor traces query compare-attributes`,
    retaining exact `E` and windows. `monitor traces query analyze-top-attributes` instead compares a selection with its
    complement; use it only when those are the intended populations. Do not replace `E` with a

@@ -4,8 +4,10 @@ Use the available Azure MCP Monitor tool descriptions for command selection deta
 query construction, limits and continuation. This reference covers only shared measurement and
 data-integrity rules.
 
-- Same-span conditions use chained `where` clauses; `$$` inside a membership block means
-  different spans. Trace projections belong at the top level, with `--include-spans true` for spans.
+- Same-span conditions use chained `where` clauses. `$$` in a membership block does not guarantee
+  distinct span occurrences; identical predicates can be satisfied by one span. For repetition,
+  require distinct `(trace_id, span.span_id)` pairs from projected spans. Trace projections belong
+  at the top level, with `--include-spans true` for spans.
 - Resume pending query and analysis calls, including independent comparisons, using
   the same operation ID and required scope parameters. Preserve all pages, including when a
   final page is empty.

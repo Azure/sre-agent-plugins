@@ -50,9 +50,9 @@ reuse it throughout. Read only the needed section of
   per-inference change.
 ## 4. Test paths and the leading hypothesis
 
-- Within `P`, sample span vocabulary, then pair forward and reverse ancestry, repetition and
-  shared-ancestor counts. Raw rows or locally grouped counts are not specialized compare or
-  path analysis.
+- Within `P`, sample span vocabulary, then pair forward and reverse ancestry and shared-ancestor
+  counts. For repetition, require distinct `(trace_id, span.span_id)` pairs from projected spans;
+  raw rows or locally grouped counts are not specialized compare or path analysis.
 - Reserve a discriminating confirmation: compare affected-path vs all-affected fractions, or
   test a disjoint workload partition against the pool delta. For latency, floor the before p95
   to integer ns before applying the shared cutoff rule. Revise disproved hypotheses.
