@@ -65,13 +65,16 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
 1. Record the metric name, exact returned label set, workspace and anomalous timestamps or range.
 2. Run `monitor traces field list` for the selected workspace. The metrics publisher uses
    `root_span_name` and `root_span_service_name` for the documented `trace.name` and
-   `trace.service.name` dimensions. It derives `trace.status` from `root_span_status_code`: only
-   OTel Error code `2` becomes `error`; Unset (`0`), OK (`1`), null and other codes become `ok`.
-   Use `/series` to discover each metric's exact PromQL label keys because exporter
+   `trace.service.name` dimensions. Nonblank values map directly; missing or blank values become
+   the metric value `unknown`, so do not equate that label with raw null/blank values. It derives
+   `trace.status` from `root_span_status_code`: only OTel Error code `2` becomes `error`; Unset
+   (`0`), OK (`1`), null and other codes become `ok`. Child-span errors alone do not mark a trace
+   as `error`. Use `/series` to discover each metric's exact PromQL label keys because exporter
    normalization may change their spelling. Verify field availability, scope, type and
    casing/normalization in the selected workspace before filtering.
    Each trace contributes one `trace.requests`; `trace.errors` counts only code `2`, and
-   `trace.duration` uses `duration_nano` converted from nanoseconds to seconds.
+   `trace.duration` covers earliest span start through latest span end, not just the root span;
+   it uses `duration_nano` converted from nanoseconds to seconds.
 3. Run `monitor traces query run` in the same workspace, filtering only on verified
    field/value mappings and a bounded time range. For root-level metrics, preserve the trace
    context with a top-level projection:
@@ -84,8 +87,9 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
    spans, not the full `trace.status="ok"` population, which also includes Unset, null and other
    codes. Use a null-aware filter when matching that full population. Replace `operation-name`
    with the metric label value, check service alignment with `root_span_service_name`, and set
-   explicit UTC `--start-time` and `--end-time`; start before the metric window to account for
-   processing and SDK collection delay, since metric timestamps are not trace event times.
+   explicit UTC `--start-time` and `--end-time`. Metrics are 30-second delta points timestamped
+   when the blob is processed; default blob rollover is up to 5 minutes or 10 MB, so widen the
+   trace window to account for collection and processing lag.
 4. Use matching traces as examples that explain the metric pattern. Note unmatched labels,
    population differences and trace coverage; do not treat trace sample counts as metric totals
    or claim an exact trace-to-point link unless the metric result provides one.
