@@ -7,7 +7,8 @@ description: Explain a slow operation, dependency, span, attribute or parent/des
 
 Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query.
 
-Read [latency guidance](references/query-shapes.md) for path analysis in steps 5-7.
+Read [latency guidance](references/query-shapes.md) for step 3's trace-level selectors and
+steps 5-7 path analysis.
 
 **Entry.** Scoped question, or arriving from `investigate-traces`: start at 1. Unscoped ("my app is
 slow"): load and run `investigate-traces`, then return scoped to what it selects.
@@ -44,20 +45,10 @@ do not split a continuous distribution just to fill cohort labels.
    An empty or unrepresentative result does not prove that no faster observations exist. Without
    a usable H, report S and any supported O without a baseline delta; never move the boundary or
    widen `P` just to manufacture a comparison.
-   For a selected service, if evidence supports an illustrative one-second boundary on
-   **trace-level duration**, the paired selectors are:
-
-   ```kql
-   Traces | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
-   Traces | where duration_nano > 1000000000 | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
-   Traces | where duration_nano < 1000000001 | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
-   ```
-
-   The first query measures the scoped distribution; the latter two split whole traces containing
-   a `checkout` span into durations above one second and durations at or below one second. This
-   does not measure only the matching service spans. For a span-level latency question, use
-   matching-span duration observations instead. Replace the service and boundary with the
-   selected scope and step 2's cohort boundary.
+   For a selected service, use the [trace-level duration selectors](references/query-shapes.md#trace-level-duration-selectors)
+   only when the evidence supports a defensible boundary. They compare whole traces containing a
+   service span; for a span-level latency question, use matching-span duration observations
+   instead.
 4. **IDs per cohort.** One pull each (`--include-spans false`). Describe how cohort size and
    sampling limit generalization; say "k of k examined" when appropriate. Pass at most 1,000
    distinct IDs per cohort to critical-path tools; do not present incomplete discovery as a full

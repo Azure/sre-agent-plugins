@@ -11,17 +11,18 @@ data-integrity rules.
   final page is empty.
 - Current `monitor traces query analyze-critical-path` takes explicit `--trace-ids` and a window. Use at most 1,000
   distinct IDs; disclose samples and never treat incomplete discovery as a full cohort.
-- Comparison tools expose backend `compareTo` through flat MCP arguments, not a nested object.
-  Choose them by the question: `monitor traces query compare-statistics` and `monitor traces query compare-attributes` compare explicit
-  current/baseline populations or windows; `monitor traces query compare-critical-path` compares frozen ID sets.
-  `monitor traces query analyze-top-attributes` instead compares a selected subset with its complement in one scope. Use
-  whichever operation matches the intended populations; neither is a general fallback for the
-  other. For statistics/attributes, current/after uses `--query`, `--start-time`, `--end-time`;
-  baseline/before uses `--compare-query`, `--compare-start-time`, `--compare-end-time`. Keep both windows
-  explicit and the same workspace and `P`/`Q`. Statistics use matching aliases/grouping;
-  attributes use population filters. Comparison CPA requires `--trace-ids`/`--compare-trace-ids`, not
-  query filters: discover IDs with `monitor traces query run`, then reuse the frozen sets and both windows,
-  at most 1,000 distinct IDs per side. Incomplete discovery remains a sample, not a full cohort.
+- To compare populations, use `monitor traces query compare-statistics` for numeric summaries,
+  `monitor traces query compare-attributes` for attribute shifts, or
+  `monitor traces query compare-critical-path` for frozen trace-ID cohorts. Use
+  `monitor traces query analyze-top-attributes` only when comparing a selected subset with its
+  complement in one scope; it is not a general substitute for a before/after comparison.
+  For statistics and attributes, set current/after with `--query`, `--start-time`, `--end-time`
+  and baseline/before with `--compare-query`, `--compare-start-time`, `--compare-end-time`.
+  Keep both windows, workspace and `P`/`Q` aligned. Use matching aliases/grouping for statistics
+  and population filters for attributes. For critical-path comparisons, discover IDs with
+  `monitor traces query run`, then pass frozen sets through `--trace-ids` and
+  `--compare-trace-ids` with both windows; limit each side to 1,000 distinct IDs and report
+  incomplete discovery as a sample, not a full cohort.
 - `monitor traces portal explorer get` takes the workspace ARM `--resource-id` and frozen
   investigation bounds as UTC `--start-time` and `--end-time`. Translate representable population
   filters into JSON `--filters`; keep same-span conditions in one `spanGroups[].filters`

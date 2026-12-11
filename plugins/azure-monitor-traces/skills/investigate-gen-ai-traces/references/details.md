@@ -2,6 +2,19 @@
 
 Read only the section the main skill points to.
 
+## Service-scoped span projection
+
+For a service-scoped `P`, this is an illustrative projection; use only fields confirmed by the
+workspace's field list:
+
+```kql
+Traces | project trace_id, ['span.service.name'], ['span.name'], ['span.parent_span_id'], ['span.gen_ai.usage.input_tokens'], ['span.gen_ai.usage.output_tokens'] $$ <<Traces | where ['span.service.name'] == 'agent-service'>>
+```
+
+The span predicate selects traces containing the service; attribute returned token observations
+to the producing inference span. Token and cache field names are schema-dependent; omit
+unexposed fields rather than assuming these names are present.
+
 ## Cache
 
 - Keys vary by producer, for example `gen_ai.usage.cached_tokens`, `cached_input_tokens`,

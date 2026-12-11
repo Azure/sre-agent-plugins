@@ -30,16 +30,7 @@ reuse it throughout. This skill adds GenAI accounting. Read
    search for usage-bearing
    spans is discovery only: it never redefines `P` or attributes out-of-`P` usage to the agent
    without verified identity or correlation links. Otherwise usage stays unknown.
-   For a service-scoped `P`, this is an illustrative projection if the workspace exposes these
-   fields; use only names confirmed by its field list:
-
-   ```kql
-   Traces | project trace_id, ['span.service.name'], ['span.name'], ['span.parent_span_id'], ['span.gen_ai.usage.input_tokens'], ['span.gen_ai.usage.output_tokens'] $$ <<Traces | where ['span.service.name'] == 'agent-service'>>
-   ```
-
-   The span predicate selects traces containing the service; returned token observations must
-   still be attributed to the producing inference span. Token/cache field names are
-   schema-dependent; omit unexposed fields rather than assuming these names are present.
+   For a service-scoped `P`, see the [service-scoped span projection](references/details.md#service-scoped-span-projection).
 3. Answer the direct question (tokens per unit, error counts, latency).
 4. Run `monitor traces query compare-attributes` using the same scope and
    flat current and baseline query/window inputs from the shared reference. If unavailable, report attribute-shift analysis as

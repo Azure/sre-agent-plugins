@@ -3,6 +3,23 @@
 Use the Azure MCP Monitor tool descriptions for command arguments and query construction. This
 reference keeps only latency-specific measurement choices and interpretation.
 
+## Trace-level duration selectors
+
+For a selected service, use these selectors only when the observed distribution supports a
+defensible boundary. They measure whole traces containing the selected service span, not just
+the matching spans.
+
+```kql
+Traces | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+Traces | where duration_nano > 1000000000 | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+Traces | where duration_nano < 1000000001 | project trace_id, duration_nano $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+```
+
+The first query measures the scoped distribution; the latter two split traces above and at or
+below the one-second example boundary. Replace the service and boundary with the selected scope
+and the cohort boundary chosen from its evidence. For span-level questions, use matching-span
+duration observations instead.
+
 ## Path evidence
 
 If neither cohort contains the candidate path, retry once with the slow leaf's immediate parent

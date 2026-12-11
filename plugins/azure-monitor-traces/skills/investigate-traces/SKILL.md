@@ -1,6 +1,6 @@
 ---
 name: investigate-traces
-description: Triage broad application symptoms ("my app is slow / flaky / unhealthy") from Azure Monitor Trace Store traces. Rank observed error and latency candidates, gather evidence, and run the matching diagnostic skill. Scoped or before/after questions may enter that skill directly.
+description: Triage broad service symptoms ("my service is slow / flaky / unhealthy") from Azure Monitor Trace Store traces. Rank observed error and latency candidates, gather evidence, and run the matching diagnostic skill. Scoped or before/after questions may enter that skill directly.
 ---
 
 # Investigate traces
@@ -10,7 +10,7 @@ rules.
 
 ## 1. Enter and load the contract
 
-- Broad app symptoms start here; already-scoped questions may enter the matching skill directly.
+- Broad service symptoms start here; already-scoped questions may enter the matching skill directly.
 - Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first query.
 - Defaults when absent: the last 6h, frozen as an explicit UTC window. Disclose defaults.
 - `maxFindings` is a nonnegative integer, default 3; 0 means inventory only.

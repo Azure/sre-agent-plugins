@@ -10,6 +10,18 @@ For the paired raw-row fallback, deduplicate by `trace_id` before counting and
 keep the first paired percentile estimates as the comparison source. Choose grouping fields
 that represent the user's population; `root_span_name` is not a universal operation label.
 
+## Service-scoped raw-row pairs
+
+For a service-scoped population, adapt this selector to the requested service:
+
+```kql
+Traces | project trace_id, duration_nano, success_rate, span_count $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+```
+
+Preserve every trace and span predicate in `P`, then reuse the selector for both explicit
+windows. This measures whole traces containing a matching service span, not service-span
+duration or work alone.
+
 ## GenAI usage pairs
 
 Pair per-inference input/output usage and classified tool counts from the producing inference

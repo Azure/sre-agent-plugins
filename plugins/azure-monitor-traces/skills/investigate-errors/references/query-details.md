@@ -4,6 +4,18 @@ Read only the relevant section. The shared contract owns tool mechanics and evid
 the Azure MCP Monitor tool descriptions are authoritative for command inputs and query construction.
 This file supplies error-specific population, timing and propagation decisions.
 
+## Service-scoped span detail
+
+Use this projection for local signature grouping in a service-scoped population:
+
+```kql
+Traces | project trace_id, ['span.service.name'], ['span.name'], ['span.status.code'] $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+```
+
+Set `--include-spans true` and replace `checkout` with the selected service. The span predicate
+selects traces containing that service; group matching spans locally by service and observed
+signature `E`. This detail pull is not the affected-ID denominator.
+
 ## Impact, timing and contributing errors
 
 Combine all returned records by ID. Keep each ID's observed root labels and use distinct label/ID pairs for

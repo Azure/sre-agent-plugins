@@ -31,15 +31,8 @@ reuse it throughout this investigation. Read only the relevant section of
    identical UTC windows. Project IDs, stored-root labels, observed starts and needed resources
    with `--include-spans false`; follow the shared result-completion rules. If coverage is capped,
    report only the observed sample and do not claim population prevalence or onset.
-   For a service-scoped population, an example span-detail pull for local signature grouping is:
-
-   ```kql
-   Traces | project trace_id, ['span.service.name'], ['span.name'], ['span.status.code'] $$ <<Traces | where ['span.service.name'] == 'checkout'>>
-   ```
-
-   Use span detail (`--include-spans true`) for this query and replace `checkout` with the selected service. The span
-   predicate selects traces containing that service; group matching spans locally by service
-   and observed signature `E`. Do not treat this example as the affected-ID denominator.
+   For a service-scoped population, use the [span-detail example](references/query-details.md#service-scoped-span-detail)
+   for local signature grouping; it is not the affected-ID denominator.
 5. Per label, `100 * affected distinct IDs / selected distinct IDs`. Check affected IDs are a
    subset of selected IDs. Keep unknown or overlapping labels; never sum groups into the
    headline or call labels business transactions. For incomplete results, use only a frozen

@@ -19,7 +19,7 @@ Distributed-trace investigation skills for Azure SRE Agent. The skills query Azu
 - Azure SRE Agent configured on your subscription.
 - An Azure Monitor Workspace with Trace Store available.
 - The Azure MCP Server connector configured under **Builder > Connectors**, with an identity that has read access to the workspace. The plugin's `.mcp.json` declares the `monitor` namespace requirement; installing the plugin does not provision the connector. The skills use the commands the connected server exposes; tool descriptions are authoritative for parameters and limits.
-- For `trace_metrics_query`, the agent's `az rest` tool and access to the workspace Prometheus query endpoint.
+- For `trace_metrics_query`, attach the SRE Agent `RunAzCliReadCommands` tool to the skill and grant its identity access to the workspace Prometheus query endpoint. The plugin package does not configure this CLI tool.
 
 ## Installation
 

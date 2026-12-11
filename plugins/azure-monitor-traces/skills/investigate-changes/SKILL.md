@@ -25,18 +25,11 @@ reuse it throughout. Read only the needed section of
   calls are useful for raw-row inspection or statistics outside that comparison; label results
   accurately, and label incomplete results as observed samples, not full populations. Never
   assign windows by arrival.
-  For a service-scoped population, the raw trace-row selector can be:
-
-  ```kql
-  Traces | project trace_id, duration_nano, success_rate, span_count $$ <<Traces | where ['span.service.name'] == 'checkout'>>
-  ```
-
-  Adapt this selector for the requested service and preserve every trace and span predicate in
-  `P`; reuse the resulting selector for both explicit windows. These are whole-trace measurements
-  for traces containing a matching service span, not service-span duration or work alone.
+  For a service-scoped raw-row comparison, use the selector in
+  [Service-scoped raw-row pairs](references/query-patterns.md#service-scoped-raw-row-pairs).
 - Apply the shared counting and coverage rules before deltas. An empty cohort gets one same-`P`
   coverage probe, then load and run `investigate-traces` with the populated window and preserved scope.
-  If unavailable, report the missing skill. Do not claim an outage from the empty cohort.
+  Do not claim an outage from the empty cohort.
 - Relative change from paired values; percentage points (pp) from paired rates and shares;
   excess flags = `after_flags - before_rate * after_rows`.
 
@@ -55,12 +48,6 @@ reuse it throughout. Read only the needed section of
   `sum(span_count)`; if they disagree, use the paired distributions instead. Compare GenAI
   usage and tool units across the same cohorts, separating model or workload mix from
   per-inference change.
-- If `monitor traces query compare-statistics` is
-  unavailable, paired `monitor traces query run` can still provide supported statistics. If
-  `monitor traces query compare-attributes` is unavailable, continue with paired statistics and known GenAI usage
-  checks; report attribute-shift analysis as unavailable rather than describing paired query
-  results as compare-attributes analysis.
-
 ## 4. Test paths and the leading hypothesis
 
 - Within `P`, sample span vocabulary, then pair forward and reverse ancestry, repetition and
@@ -69,10 +56,6 @@ reuse it throughout. Read only the needed section of
 - Reserve a discriminating confirmation: compare affected-path vs all-affected fractions, or
   test a disjoint workload partition against the pool delta. For latency, floor the before p95
   to integer ns before applying the shared cutoff rule. Revise disproved hypotheses.
-- Working estimate: about 13 base and 16 path trace commands, including failures and resumes.
-  These are estimates, not caller caps. At an estimate, stop new hypotheses and finish pending
-  operations; never drop pages.
-
 ## 5. Dig below the implicated operation
 
 - A long wrapper locates elapsed time, not its cause. Inspect bounded before and after
@@ -94,15 +77,12 @@ reuse it throughout. Read only the needed section of
 
 For unresolved latency, error or token findings, run `investigate-latency`,
 `investigate-errors` or `investigate-gen-ai-traces` now. Carry paired results, frozen windows,
-example traces, the path hypothesis and the caller cap (or `unspecified`). Continuation estimate:
-about 26 trace commands, not a whole-chain ceiling. Reuse completed queries; never reset spent
-calls.
+example traces, the path hypothesis and the caller cap (or `unspecified`). Reuse completed
+queries; never reset spent calls.
 
 ## 7. Return one crisp, checkable answer
 
-Start with a short executive summary, then a before/after table of at most 3 rows, concrete
-operation and linked examples labeled by observed root-span name (or `Example trace` if unavailable),
-never raw trace IDs, and the exact windows and scope. Keep detailed calculations internal. Test
+Use the shared answer contract, with a concise before/after table for the comparison. Test
 workload and instrumentation confounding before attributing a regression or extra work. Name the
 skills executed. If blocked or out of budget, name the installed skill that can advance the
 investigation, or the exact blocker. Do not stop at a diff.
