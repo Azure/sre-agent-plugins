@@ -100,8 +100,9 @@ calls.
 
 ## 7. Return one crisp, checkable answer
 
-Bottom line, a before/after table of at most 3 rows, concrete operation and ID evidence, and the
-exact windows and scope. Keep detailed calculations internal. Test workload and instrumentation
-confounding before attributing a regression or extra work. Name the skills executed. If blocked or
-out of budget, name the installed skill that can advance the investigation, or the exact blocker.
-Do not stop at a diff.
+Start with a short executive summary, then a before/after table of at most 3 rows, concrete
+operation and linked examples labeled by observed root-span name (or `Example trace` if unavailable),
+never raw trace IDs, and the exact windows and scope. Keep detailed calculations internal. Test
+workload and instrumentation confounding before attributing a regression or extra work. Name the
+skills executed. If blocked or out of budget, name the installed skill that can advance the
+investigation, or the exact blocker. Do not stop at a diff.

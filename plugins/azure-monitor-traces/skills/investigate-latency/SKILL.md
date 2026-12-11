@@ -1,6 +1,6 @@
 ---
 name: investigate-latency
-description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with trace IDs. For unscoped "my app is slow", run triage first.
+description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with linked examples. For unscoped "my app is slow", run triage first.
 ---
 
 # Investigate latency
@@ -108,7 +108,9 @@ do not split a continuous distribution just to fill cohort labels.
    Say what you tested.
 9. **Answer** per the shared contract. Columns: cohort, count, bottleneck, and only the figures
    the cause rests on. Mark figures full-cohort or sampled, ensure reported cohort counts are
-   disjoint before giving a combined total, give 1-2 example trace IDs, and label the cause
+   disjoint before giving a combined total, label 1-2 examples with observed root-span names
+   (or `Example trace` if unavailable) and their returned links, never raw trace IDs, and label
+   the cause
    measured bottleneck / trace-supported mechanism / causal proof. If the cause is only a
    measured bottleneck, continue into the
    skill that can advance it (`investigate-changes` for a version, region or host skew,

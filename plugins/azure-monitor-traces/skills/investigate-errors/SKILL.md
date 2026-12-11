@@ -68,9 +68,10 @@ reuse it throughout this investigation. Read only the relevant section of
 
 ## Answer
 
-Use the shared answer contract: bottom line with `E`'s observed prevalence, an impact table of
-at most 3 rows if useful, workspace, window and brief `S`, peak and final-slice status, 1-2
-exact trace or operation IDs, key path-count evidence, and the mechanism or actual
-prerequisite. Say "distinct observed traces across root-operation groups", not failed business
+Use the shared answer contract: executive summary with `E`'s observed prevalence, an impact table
+of at most 3 rows if useful, workspace, window and brief `S`, peak and final-slice status, 1-2
+linked examples labeled by observed root-span name (or `Example trace` if unavailable), key
+path-count evidence, and the mechanism or actual prerequisite. Do not include raw trace IDs in
+report prose. Say "distinct observed traces across root-operation groups", not failed business
 transactions. Never fabricate data or give a zero-impact table when coverage leaves impact
 unknown.

@@ -41,16 +41,17 @@ rather than improvising its rules.
   An empty parent ID marks a recorded root; an absent parent is unknown.
 - `span_count` and exported occurrences are not unique spans or logical calls. Correlation joins
   are not ancestry. Repeated spans are not retries without retry evidence.
-- `success_rate < 100` is an error indicator, not business failure. Discover the status field's
+- `success_rate < 100` is an error indicator. Discover the status field's
   representation: numeric OTel Error is `2`, while string samples may use `Error`. HTTP status
-  differs; `Ok`/`Unset` does not prove business health.
+  differs; `Ok`/`Unset` does not prove health.
 - GenAI: agent invocation, model inference and tool execution are different operations. Usage
   belongs to the producing inference span; never add agent rollups or cached-token subsets on top.
-  Tokens are not currency; never invent missing usage.
+
 - Slow tails are candidates, not regressions, without comparable before/after evidence.
   Zero-duration records are not a healthy latency baseline.
 - Union overlapping span intervals for wall time; do not sum nested or parallel durations.
-- A nonzero result with a zero baseline is new or not observed before, not an infinite change.
+- If something appears in the current data but not the baseline, call it newly observed; do not
+  report a percentage increase from zero.
   A handled error or fallback alone does not establish intent; check configuration for configured
   intent and requirements for expected behavior. Report missing access or data.
 - Keep measured bottleneck, trace-supported mechanism and code/config causal proof separate.
@@ -77,9 +78,8 @@ rather than improvising its rules.
 - If an optional analysis is unavailable, continue useful supported work and state what could not
   be established. Raw span inspection is not critical-path analysis; paired query results are not
   compare-analysis results.
-- The MCP implementation forwards query text; its local tests do not establish backend query
-  semantics. If a conclusion depends on undocumented behavior, verify it against a known trace
-  rather than inferring it from a successful submission.
+- The MCP implementation forwards query text, so a successful submission does not establish
+  backend query semantics. Verify undocumented behavior against a known trace before relying on it.
 
 ## 5. Keep stage and chain accounting separate
 
@@ -104,12 +104,25 @@ instrumentation boundary.
 
 ## 7. Give one crisp answer
 
-Default to 200 words or fewer: the confirmed issue, cause and impact, or the candidate and exact
-missing evidence; at most 3 table rows with units; 1-2 exact trace or operation IDs; scope, window
-and coverage; and a qualified mechanism or precise unresolved boundary. Keep full queries, time
-buckets and the call ledger internal. Include continuation results in this one answer.
+Start with an executive summary of the key finding and evidence-based impact. Keep the report
+concise (usually 200 words or fewer); use tables and bullets when they make comparisons easier to scan.
+Include the scope, window, coverage, and either the confirmed issue, cause and impact or the exact
+candidate and missing evidence. Use at most 3 table rows with units and include continuation results.
 
-Before answering, within the caller's remaining budget, build an Explorer link for the investigated
-scope with `monitor traces portal explorer get` and transaction Details links for selected example traces with
-`monitor traces portal details get`, following the shared query reference. Include returned URLs, not
-invented links. If a builder or budget is unavailable, report that boundary and retain evidence IDs.
+For transaction performance, start with end-to-end trace durations and comparable trace cohorts;
+use spans and critical-path analysis to explain those durations, not to replace them. For an
+explicitly span-scoped or metrics question, report the requested unit and label it clearly. Name
+the MCP tools actually used; when applicable, identify `analyze-critical-path` (Critical Path) or
+`compare-attributes` (Attribute Comparison). Do not imply an analysis ran if it did not. State a
+qualified mechanism or precise unresolved boundary.
+
+Build an Explorer link for the investigated scope with `monitor traces portal explorer get` and
+transaction Details links for selected examples with `monitor traces portal details get`, within
+the caller's remaining budget. Place tool-returned URLs inline with the relevant findings; never
+open them or invent a URL. Opening requires the user's Azure portal access; link generation does not
+verify access. Label examples with the observed root-span name. If it is unavailable,
+use `Example trace`; never expose a raw trace ID in report prose. If a link cannot be generated,
+say so and keep the example label without substituting its ID.
+
+Omit demo branding or framing, but do not claim production status, invent customer impact, or hide
+an evidenced mechanism such as injected latency. Keep full queries, IDs and the call ledger internal.
