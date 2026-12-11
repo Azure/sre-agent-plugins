@@ -70,8 +70,9 @@ reuse it throughout. Read only the needed section of
   Incomplete example traces cannot support exact workload ratios.
 - When children account for the delay, descend again without being asked. Inspect leaf attributes,
   errors, events and links before declaring a boundary. An open span proves neither CPU nor I/O.
-- Give trace and span IDs, actual parent/child relations, operation, service and timing; state
-  exactly what was checked, missing or inaccessible.
+- Keep trace/span IDs in private evidence. In the answer, use observed example/root-operation
+  labels and MCP-returned links only when available; include verified parent/child relations,
+  operation, service and timing, and state what was checked, missing or inaccessible.
 
 ## 6. Continue without restarting
 
