@@ -67,12 +67,14 @@ rather than improvising its rules.
   label counts as samples or lower bounds.
 - `monitor traces query run` accepts `--max-results` requests up to 1,000; this is not a guaranteed
   returned-row cap. Before treating results as complete, inspect nested `payload.isPartialResult`
-  and any warnings in that payload. Outer `status: Succeeded`, `outputLimitReached: false`, or
-  row count relative to the request alone does not establish completeness. If partial or coverage
-  warnings apply, use only observed samples, not full-cohort cutoffs, prevalence or denominators.
-  Do not mix independently partial or sampled populations into a rate; freeze sampled IDs and
-  intersect them for sample-scoped rates. Report unavailable full-population evidence and continue
-  useful work.
+  and any warnings in that payload, plus query metadata `FilesSkippedBySchemaVersion` and
+  `NumFilesFailedToRead`. Outer `status: Succeeded`, `outputLimitReached: false`, or row count
+  relative to the request alone does not establish completeness. A partial result, coverage warning,
+  or nonzero skip/read-failure count leaves coverage unproven; do not infer path absence or
+  full-population prevalence. These metadata signals do not by themselves explain every mismatch.
+  Use only observed samples, not full-cohort cutoffs or denominators. Do not mix independently
+  partial or sampled populations into a rate; freeze sampled IDs and intersect them for
+  sample-scoped rates. Report unavailable full-population evidence and continue useful work.
 - Choose comparison tools by the question and cohort shape. `monitor traces query compare-statistics` and
   `monitor traces query compare-attributes` compare explicit populations or windows; `monitor traces query compare-critical-path` compares
   frozen ID sets. `monitor traces query analyze-top-attributes` answers a different question: selected traces versus their
