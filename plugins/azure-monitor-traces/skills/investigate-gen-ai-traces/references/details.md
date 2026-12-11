@@ -8,9 +8,11 @@ For a service-scoped `P`, this is an illustrative projection; use only fields co
 workspace's field list:
 
 ```kql
-Traces | project trace_id, ['span.span_id'], ['span.service.name'], ['span.name'], ['span.parent_span_id'], ['span.gen_ai.usage.input_tokens'], ['span.gen_ai.usage.output_tokens'] $$ <<Traces | where ['span.service.name'] == 'agent-service'>>
+Traces | project trace_id, ['span.span_id'], ['span.service.name'], ['span.name'], ['span.parent_span_id'], ['span.attributes.gen_ai.usage.input_tokens'], ['span.attributes.gen_ai.usage.output_tokens'] $$ <<Traces | where ['span.service.name'] == 'agent-service'>>
 ```
 
+Keys reported within `attributes` require the `span.attributes.` prefix; usage values may be
+numeric strings, and missing or invalid values are not zero.
 The span predicate selects traces containing the service; attribute returned token observations
 to the producing inference span. Identify span rows by `(trace_id, span.span_id)`; do not
 reconstruct a tree for this projection. Token and cache field names are schema-dependent; omit
