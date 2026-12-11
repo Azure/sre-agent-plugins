@@ -12,7 +12,7 @@ When using traces to explain metric patterns, load [trace-investigation-rules](.
 Use Azure SRE Agent's `RunAzCliReadCommands` tool for the read-only `az rest` request below.
 Attach this tool to the skill after importing the plugin; the plugin package does not grant CLI
 access. The request uses the agent's identity, which needs access to the workspace
-Prometheus query endpoint in `properties.metrics.prometheusQueryEndpoint`:
+Prometheus query endpoint:
 
 ```text
 az rest --method get --resource https://prometheus.monitor.azure.com --url "<workspace Prometheus query endpoint>/api/v1/<query|query_range|series|label/__name__/values>?..."
@@ -30,10 +30,10 @@ state the limitation; trace samples are not metric totals.
 
 - **Discover metrics and labels:** use `label/__name__/values` to discover the requested Rate,
   Errors, and Duration (RED) metric names (`trace.requests`, `trace.errors`, `trace.duration`).
-  Query `/series` with one exact `__name__` matcher and explicit time bounds per metric to
-  discover its candidate labels; do not assume RED metrics share labels. Name/label discovery
-  does not establish that samples exist in the requested interval. Verify samples and timestamps
-  with `/query_range` before making time-window availability claims.
+  Query `/series` with one exact `__name__` matcher and explicit time bounds per metric; use only
+  that metric's returned labels when building `query_range`. Do not assume RED metrics share
+  labels. Name/label discovery does not establish samples in the requested interval; verify
+  samples and timestamps with `/query_range` before making time-window availability claims.
 - **Select metric names exactly:** use equality matchers such as `{__name__="trace.requests"}`;
   regex matchers on `__name__` are unsupported.
 - **Respect case-insensitivity:** Azure Monitor managed Prometheus compares metric names, label
@@ -61,10 +61,8 @@ defines these metrics and shared dimensions:
 | `trace.errors` | Delta counter | `trace.name` (root span name), `trace.service.name` (root span service), `trace.status` (`ok` or `error`) | Number of error traces; derive error percentage only against a compatible `trace.requests` population. |
 | `trace.duration` | Exponential histogram, seconds | `trace.name` (root span name), `trace.service.name` (root span service), `trace.status` (`ok` or `error`) | End-to-end trace duration distribution; derive percentiles only when the returned histogram supports them. |
 
-Use `/series` to verify which dimensions are present for each metric in the selected workspace
-before grouping. Confirm compatible labels, time windows and populations before calculating rates
-or percentages; if a prerequisite is unknown, report the missing evidence instead of inventing a
-result.
+Confirm compatible labels, time windows and populations before calculating rates or percentages;
+if a prerequisite is unknown, report the missing evidence instead of inventing a result.
 
 ## Find example traces
 
@@ -77,9 +75,8 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
    the metric value `unknown`, so do not equate that label with raw null/blank values. It derives
    `trace.status` from `root_span_status_code`: only OTel Error code `2` becomes `error`; Unset
    (`0`), OK (`1`), null and other codes become `ok`. Child-span errors alone do not mark a trace
-   as `error`. Use `/series` to discover each metric's exact PromQL label keys because exporter
-   normalization may change their spelling. Verify field availability, scope and type in the
-   selected workspace; PromQL's returned label-value casing is not canonical.
+   as `error`. Use the discovered PromQL label keys for field mapping; exporter normalization may
+   change their spelling. Verify field availability, scope and type in the selected workspace.
    Each trace contributes one `trace.requests`; `trace.errors` counts only code `2`, and
    `trace.duration` covers earliest span start through latest span end, not just the root span;
    it uses `duration_nano` converted from nanoseconds to seconds.
@@ -104,7 +101,6 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
 
 Apply the shared coverage rules. A `root_span_name` is useful only when the requested operation
 is represented by a stored root; otherwise use the observed span or service that matches the
-question. Use observed Trace Store values and casing for exact string filters; a zero match from
-the metric label spelling alone does not establish absence.
+question.
 Equal histogram sums do not establish duplicate traces. A dip and later burst alone do not prove
 catch-up.
