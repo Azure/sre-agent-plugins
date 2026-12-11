@@ -63,25 +63,29 @@ result.
 Correlate a metric series to trace samples as a population match, not a one-to-one mapping:
 
 1. Record the metric name, exact returned label set, workspace and anomalous timestamps or range.
-2. Run `monitor traces field list` for the selected workspace. Match metric labels only to fields
-   with equivalent meaning; verify field availability, scope, type and casing/normalization.
-   Treat `root_span_name` and `root_span_service_name` as candidates for `trace.name` and
-   `trace.service.name`, respectively, and confirm their values agree before filtering.
-   `trace.status` uses `ok`/`error`, while the root status field is numeric; verify that mapping
-   before filtering on it.
+2. Run `monitor traces field list` for the selected workspace. The metrics publisher uses
+   `root_span_name` and `root_span_service_name` for the documented `trace.name` and
+   `trace.service.name` dimensions. It derives `trace.status` from `root_span_status_code`: only
+   OTel Error code `2` becomes `error`; Unset (`0`), OK (`1`), null and other codes become `ok`.
+   Use `/series` to discover each metric's exact PromQL label keys because exporter
+   normalization may change their spelling. Verify field availability, scope, type and
+   casing/normalization in the selected workspace before filtering.
+   Each trace contributes one `trace.requests`; `trace.errors` counts only code `2`, and
+   `trace.duration` uses `duration_nano` converted from nanoseconds to seconds.
 3. Run `monitor traces query run` in the same workspace, filtering only on verified
    field/value mappings and a bounded time range. For root-level metrics, preserve the trace
    context with a top-level projection:
 
    ```kql
-   Traces | where root_span_name == 'operation-name' | where root_span_status_code == 1 | project trace_id, root_span_name, root_span_service_name, root_span_status_code, duration_nano, span_count
+   Traces | where root_span_name == 'operation-name' | where root_span_status_code == 2 | project trace_id, root_span_name, root_span_service_name, root_span_status_code, duration_nano, span_count
    ```
 
-   Replace `operation-name` and the numeric status with values verified against the metric
-   labels and Trace Store fields. Use `root_span_service_name` to check service alignment, and
-   filter on it only after confirming the label mapping. Set explicit UTC `--start-time` and
-   `--end-time`; start before the metric window to account for processing and SDK collection
-   delay, since metric timestamps are not trace event times.
+   This example matches `trace.status="error"`. A status filter of `1` selects only explicit OK
+   spans, not the full `trace.status="ok"` population, which also includes Unset, null and other
+   codes. Use a null-aware filter when matching that full population. Replace `operation-name`
+   with the metric label value, check service alignment with `root_span_service_name`, and set
+   explicit UTC `--start-time` and `--end-time`; start before the metric window to account for
+   processing and SDK collection delay, since metric timestamps are not trace event times.
 4. Use matching traces as examples that explain the metric pattern. Note unmatched labels,
    population differences and trace coverage; do not treat trace sample counts as metric totals
    or claim an exact trace-to-point link unless the metric result provides one.
