@@ -49,6 +49,16 @@
       "source": "./plugins/azure-proactive-operations"
     },
     {
+      "name": "azure-service-health",
+      "description": "Azure Service Health triage for Azure SRE Agent. Maps Service Health events to confirmed and potentially exposed resources with Azure Resource Graph, checks Resource Health, assigns priority, and sends de-duplicated Teams communications tracked in a ServiceNow ledger.",
+      "source": "./plugins/azure-service-health"
+    },
+    {
+      "name": "service-health-impact-mapper",
+      "description": "Assess Azure Service Health resource impact and resilience.",
+      "source": "./plugins/service-health-impact-mapper"
+    },
+    {
       "name": "azure-monitor-traces",
       "description": "Azure Monitor Trace Store skills for application triage, latency and error investigations, cohort comparisons, agent behavior, and trace metrics.",
       "source": "./plugins/azure-monitor-traces"
