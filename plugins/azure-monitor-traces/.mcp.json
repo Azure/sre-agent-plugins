@@ -5,7 +5,7 @@
       "args": [
         "-y",
         "--prefer-online",
-        "--package=@azure/mcp@4.0.0-beta.12",
+        "--package=@azure/mcp@latest",
         "azmcp",
         "server",
         "start",
