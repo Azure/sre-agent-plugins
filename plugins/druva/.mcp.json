@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "druva": {
+      "type": "http",
+      "url": "https://mcp.druva.com/mcp"
+    }
+  }
+}

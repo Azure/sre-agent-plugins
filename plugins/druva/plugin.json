@@ -1,0 +1,7 @@
+{
+  "name": "druva",
+  "description": "Druva integration for Azure SRE Agent, bringing Druva backup health, protection status, failure diagnostics, and recovery points into investigations through the Druva MCP server.",
+  "license": "MIT",
+  "skills": ["skills/"],
+  "mcpServers": ".mcp.json"
+}
