@@ -1,0 +1,9 @@
+{
+  "name": "azure-monitor-traces",
+  "description": "Distributed-trace investigation skills for Azure SRE Agent. Triage app symptoms, find latency root causes, measure error blast radius, compare before/after windows and explain agent token or tool regressions using Azure Monitor Trace Store through the Azure MCP Server monitor trace tools.",
+  "license": "MIT",
+  "mcpServers": ".mcp.json",
+  "skills": [
+    "skills/"
+  ]
+}

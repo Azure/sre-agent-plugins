@@ -1,0 +1,109 @@
+---
+name: investigate-latency
+description: Explain a slow operation, dependency, span, attribute or parent/descendant scope in Azure Monitor Trace Store traces. Compare latency cohorts and critical paths, drill to the leaf and report causes with linked examples. For unscoped "my app is slow", run triage first.
+---
+
+# Investigate latency
+
+Load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once before the first trace query.
+
+Read [latency guidance](references/query-shapes.md) for step 3's trace-level selectors and
+steps 5-7 path analysis.
+
+**Entry.** Scoped question, or arriving from `investigate-traces`: start at 1. Unscoped ("my app is
+slow"): load and run `investigate-traces`, then return scoped to what it selects.
+If it is unavailable, report the missing skill rather than substituting a handoff.
+
+Use separate cohorts only when the evidence supports meaningfully different latency behavior;
+do not split a continuous distribution just to fill cohort labels.
+
+## Steps
+
+1. **Scope `P`.** Preserve the user's service, operation, span or structural scope. Every cohort
+   uses `P` verbatim; only the latency outcome differs. Measure the scoped duration distribution.
+2. **Choose and explain the latency cohorts.**
+   - Use a customer-provided SLO or cutoff when available; distinguish it from any inferred
+     boundary. Otherwise inspect the scoped distribution and choose a boundary only when its
+     shape supports a useful separation, such as a distinct slow mode or tail. Explain why the
+     boundary represents the reported symptom. If the user needs a pass/fail judgment and no
+     defensible boundary exists, ask for the desired SLO or cutoff; otherwise report the
+     distribution and investigate representative slow observations without claiming a
+     threshold-based regression.
+   - Define **H** as a comparable, observed baseline below the boundary and **S** as the
+     observations above it. Keep their predicates identical except for the latency outcome.
+     Separate **O** from S only when the distribution supports a distinct outlier population;
+     otherwise keep one slow cohort. Do not force a baseline or outlier cohort when evidence
+     does not support one.
+   - Choose a representative range for H from the observed distribution, not a fixed percentile
+     formula. Exclude missing or non-positive durations from timed cohorts and report their
+     coverage separately. If a cohort is too small or biased to compare reliably, say so and
+     qualify or omit the comparison rather than inventing a minimum sample count.
+   - Make the timed cohorts disjoint and exhaustive for the observations being compared.
+     If coverage is capped, describe cutoffs and cohorts as sample-scoped; do not infer
+     full-population percentile boundaries from a capped export.
+3. **Check the baseline.** Query the full applicable population below the chosen boundary once.
+   An empty or unrepresentative result does not prove that no faster observations exist. Without
+   a usable H, report S and any supported O without a baseline delta; never move the boundary or
+   widen `P` just to manufacture a comparison.
+   For a selected service, use the [trace-level duration selectors](references/query-shapes.md#trace-level-duration-selectors)
+   only when the evidence supports a defensible boundary. They compare whole traces containing a
+   service span; for a span-level latency question, use matching-span duration observations
+   instead.
+4. **IDs per cohort.** One pull each (`--include-spans false`). Describe how cohort size and
+   sampling limit generalization; say "k of k examined" when appropriate. Pass at most 1,000
+   distinct IDs per cohort to critical-path tools; do not present incomplete discovery as a full
+   cohort. Stop only at `n = 0`.
+5. **Critical path per cohort.** For a baseline-vs-slow-cohort comparison, use
+   `monitor traces query compare-critical-path` with their selected IDs, explicit windows and matching grouping. For
+   one-cohort analysis, use `monitor traces query analyze-critical-path`. If only individual analysis is available,
+   run it separately for H and S with matching settings and label them as separate analyses, not
+   a cohort comparison. Without compare-critical-path output, do not calculate a cross-cohort
+   bottleneck delta; choose a high-duration span from a slow example trace only as an inspection
+   target.
+   - If neither analysis command is exposed, do not emulate either analysis with `monitor traces query run`.
+     Continue supported duration-distribution, path and example-trace work where useful, but
+     report that no critical-path buckets or cohort comparison are available.
+   - With critical-path output, read `E` (trace duration) and idle time from root metrics. Idle
+     is critical-path time no span covers: unattributed, not evidence of CPU, I/O or a particular
+     wait. If root metrics are absent, `E` = the median duration of the pulled IDs, a sampled
+     median, not a rollup.
+   - For compare-critical-path output, per-row `C = count / N x p50` is a count-weighted median
+     estimate for ranking only. Rows need not sum to `E`; `C` is never "the time this span adds".
+     Bottleneck `X` = largest `C_slow - C_base`. A row absent from a truncated baseline is an
+     upper bound, never "new". Do not compute this cohort delta from raw-span inspection or
+     separately sampled results.
+   - If critical-path output leaves a material share of `E` unexplained, say "unattributed, low
+     confidence" and quantify the gap.
+6. **Drill to the leaf.** Inspect the raw span list for one slow example trace containing `X`.
+   Deduplicate by span ID. From the selected span, find children whose parent ID is its span ID
+   and compare durations. The child covering most of that span is the next hop; recurse until no
+   recorded child accounts for the time. With critical-path evidence, that leaf advances the
+   measured bottleneck. Without it,
+   report only the observed trace-local chain; it does not establish a cohort bottleneck or cause.
+   Keep the span list for step 7.
+   - Only when `X` has no recorded children may you say the time is uninstrumented inside it.
+     A critical-path result with `--exclude-subtree-prefixes` cannot establish that the excluded
+     span has no children.
+   - `X` in another service with no children: when critical-path analysis is exposed, rerun it
+     with `--resolve-trace-links true`. Keep this option when supported. If the command is not
+     exposed, state that linked-span resolution was unavailable; do not claim there are no links.
+7. **Paths and attributes.** Compare path prevalence and latency per cohort using NEW / GONE /
+   REPEATS / SLOWER labels; read ancestry from step 6's span list and count traces on the path
+   in both cohorts. Then
+   use `monitor traces query compare-attributes` on those exact cohorts to compare host, region, version or database
+   shifts. `monitor traces query analyze-top-attributes` instead compares a selection with its complement; use it only when
+   that represents the same cohorts. Otherwise report missing attribute analysis and retain
+   supported path and example-trace evidence.
+8. **Loop, bounded.** Pick the one query that could disprove the top cause, run it, keep or
+   change the hypothesis. Stop when the top cause stops changing or at the stage allowance.
+   Say what you tested.
+9. **Answer** per the shared contract. Columns: cohort, count, bottleneck, and only the figures
+   the cause rests on. Mark figures full-cohort or sampled, ensure reported cohort counts are
+   disjoint before giving a combined total, label 1-2 examples with observed root-span names
+   (or `Example trace` if unavailable) and their returned links, never raw trace IDs, and label
+   the cause
+   measured bottleneck / trace-supported mechanism / causal proof. If the cause is only a
+   measured bottleneck, continue into the
+   skill that can advance it (`investigate-changes` for a version, region or host skew,
+   `investigate-errors` when errors ride along, `investigate-gen-ai-traces` for model or tool
+   spans) and fold its findings into this answer.
