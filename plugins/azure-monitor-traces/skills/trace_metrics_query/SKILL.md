@@ -20,18 +20,26 @@ az rest --method get --resource https://prometheus.monitor.azure.com --url "<wor
 
 URL-encode query parameters. For example, a range request uses
 `query=%7B__name__%3D%22trace.requests%22%2C%22trace.service.name%22%3D%22frontend%22%7D`
-with `start`, `end` and `step`. Choose the workspace independently: which workspace holds a
-given Trace Store account's metrics is unverified. Other SRE Agent hosts' `az` tool and identity
-are also unverified. If access or the tool is unavailable, state the limitation; trace samples
-are not metric totals.
+with `start`, `end` and `step`. Trace-derived metrics are stored in the same Azure Monitor
+workspace where their traces are ingested
+([documented here](https://learn.microsoft.com/en-us/azure/azure-monitor/app/trace-derived-metrics#what-trace-derived-metrics-are)).
+Select that workspace and discover its actual Prometheus query endpoint from the workspace
+Overview or `properties.metrics.prometheusQueryEndpoint`; do not infer the endpoint. Other SRE
+Agent hosts' `az` tool and identity are also unverified. If access or the tool is unavailable,
+state the limitation; trace samples are not metric totals.
 
-- **Discover metrics and labels:** use `label/__name__/values` to verify the requested Rate,
-  Errors, and Duration (RED) metrics (`trace.requests`, `trace.errors`, `trace.duration`) are
-  available. Query `/series` with one exact `__name__` matcher and explicit time bounds per
-  metric; use only that metric's returned labels when building `query_range`. Do not assume RED
-  metrics share labels.
+- **Discover metrics and labels:** use `label/__name__/values` to discover the requested Rate,
+  Errors, and Duration (RED) metric names (`trace.requests`, `trace.errors`, `trace.duration`).
+  Query `/series` with one exact `__name__` matcher and explicit time bounds per metric to
+  discover its candidate labels; do not assume RED metrics share labels. Name/label discovery
+  does not establish that samples exist in the requested interval. Verify samples and timestamps
+  with `/query_range` before making time-window availability claims.
 - **Select metric names exactly:** use equality matchers such as `{__name__="trace.requests"}`;
   regex matchers on `__name__` are unsupported.
+- **Respect case-insensitivity:** Azure Monitor managed Prometheus compares metric names, label
+  names and label values without case sensitivity, but the casing stored and returned is
+  unpredictable ([documentation](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/prometheus-api-promql#case-sensitivity)).
+  Do not assume returned values are lowercase or use their casing as a canonical spelling.
 - **Respect API limits:** the
   [Prometheus API](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/prometheus-api-promql)
   allows one `__name__` matcher per fetch, limits `/series` to 12 hours and `/query_range`
@@ -70,8 +78,8 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
    `trace.status` from `root_span_status_code`: only OTel Error code `2` becomes `error`; Unset
    (`0`), OK (`1`), null and other codes become `ok`. Child-span errors alone do not mark a trace
    as `error`. Use `/series` to discover each metric's exact PromQL label keys because exporter
-   normalization may change their spelling. Verify field availability, scope, type and
-   casing/normalization in the selected workspace before filtering.
+   normalization may change their spelling. Verify field availability, scope and type in the
+   selected workspace; PromQL's returned label-value casing is not canonical.
    Each trace contributes one `trace.requests`; `trace.errors` counts only code `2`, and
    `trace.duration` covers earliest span start through latest span end, not just the root span;
    it uses `duration_nano` converted from nanoseconds to seconds.
