@@ -63,14 +63,12 @@ result.
 Correlate a metric series to trace samples as a population match, not a one-to-one mapping:
 
 1. Record the metric name, exact returned label set, workspace and anomalous timestamps or range.
-2. Run `monitor traces field list` for that workspace. Match metric labels only to fields with
-   verified equivalent meaning; check field scope and casing/normalization. A live field-list
-   check confirmed `root_span_name` and `root_span_service_name` as strings and
-   `root_span_status_code` as an integer in one workspace; verify availability in the target
-   workspace. Match `trace.name` to `root_span_name` and `trace.service.name` to
-   `root_span_service_name` only when their returned values agree. `trace.status` uses
-   `ok`/`error`, while the root status field is numeric, so confirm that mapping before filtering
-   on it.
+2. Run `monitor traces field list` for the selected workspace. Match metric labels only to fields
+   with equivalent meaning; verify field availability, scope, type and casing/normalization.
+   Treat `root_span_name` and `root_span_service_name` as candidates for `trace.name` and
+   `trace.service.name`, respectively, and confirm their values agree before filtering.
+   `trace.status` uses `ok`/`error`, while the root status field is numeric; verify that mapping
+   before filtering on it.
 3. Run `monitor traces query run` in the same workspace, filtering only on verified
    field/value mappings and a bounded time range. For root-level metrics, preserve the trace
    context with a top-level projection:
@@ -80,12 +78,10 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
    ```
 
    Replace `operation-name` and the numeric status with values verified against the metric
-   labels and Trace Store fields. The projection shape returned 39 complete rows in a bounded
-   validation query; this confirms the fields can be projected, not that metric totals or the
-   string-to-integer status mapping are equivalent. Use `root_span_service_name` to check service
-   alignment, and filter on it only after confirming the label mapping. Set explicit UTC
-   `--start-time` and `--end-time`; start before the metric window to account for processing and
-   SDK collection delay, since metric timestamps are not trace event times.
+   labels and Trace Store fields. Use `root_span_service_name` to check service alignment, and
+   filter on it only after confirming the label mapping. Set explicit UTC `--start-time` and
+   `--end-time`; start before the metric window to account for processing and SDK collection
+   delay, since metric timestamps are not trace event times.
 4. Use matching traces as examples that explain the metric pattern. Note unmatched labels,
    population differences and trace coverage; do not treat trace sample counts as metric totals
    or claim an exact trace-to-point link unless the metric result provides one.
