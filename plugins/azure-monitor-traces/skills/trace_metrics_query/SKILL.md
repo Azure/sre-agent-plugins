@@ -76,26 +76,27 @@ Correlate a metric series to trace samples as a population match, not a one-to-o
    `trace.duration` covers earliest span start through latest span end, not just the root span;
    it uses `duration_nano` converted from nanoseconds to seconds.
 3. Run `monitor traces query run` in the same workspace, filtering only on verified
-   field/value mappings and a bounded time range. For root-level metrics, preserve the trace
-   context with a top-level projection:
+   field/value mappings and a bounded time range. For root-level metrics, preserve trace context
+   and root status in a bounded candidate projection without a server-side status predicate:
 
    ```kql
-   Traces | where root_span_name == 'operation-name' | where root_span_status_code == 2 | project trace_id, root_span_name, root_span_service_name, root_span_status_code, duration_nano, span_count
+   Traces | where root_span_name == 'observed-operation' | project trace_id, root_span_name, root_span_service_name, root_span_status_code, duration_nano, span_count
    ```
 
-   This example matches `trace.status="error"`. A status filter of `1` selects only explicit OK
-   spans, not the full `trace.status="ok"` population, which also includes Unset, null and other
-   codes. Use a null-aware filter when matching that full population. Replace `operation-name`
-   with the metric label value, check service alignment with `root_span_service_name`, and set
-   explicit UTC `--start-time` and `--end-time`. Metrics are 30-second delta points timestamped
-   when the blob is processed; default blob rollover is up to 5 minutes or 10 MB, so widen the
-   trace window to account for collection and processing lag.
+   Replace `observed-operation` with the exact value and casing found in Trace Store; do not
+   blindly use the metric label value for an exact string filter. Classify returned candidates
+   locally: root status code `2` is `error`; all other and null codes are `ok`. Apply the shared
+   completeness rules; partial candidates are samples, not full denominators. Set explicit UTC
+   `--start-time` and `--end-time`. Metrics are 30-second delta points timestamped when the blob
+   is processed; default blob rollover is up to 5 minutes or 10 MB, so widen the trace window to
+   account for collection and processing lag.
 4. Use matching traces as examples that explain the metric pattern. Note unmatched labels,
    population differences and trace coverage; do not treat trace sample counts as metric totals
    or claim an exact trace-to-point link unless the metric result provides one.
 
 Apply the shared coverage rules. A `root_span_name` is useful only when the requested operation
 is represented by a stored root; otherwise use the observed span or service that matches the
-question. Metric label values may be lowercased, so verify case against observed trace data.
+question. Use observed Trace Store values and casing for exact string filters; a zero match from
+the metric label spelling alone does not establish absence.
 Equal histogram sums do not establish duplicate traces. A dip and later burst alone do not prove
 catch-up.

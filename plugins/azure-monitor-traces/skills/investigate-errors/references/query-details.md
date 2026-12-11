@@ -9,12 +9,13 @@ This file supplies error-specific population, timing and propagation decisions.
 Use this projection for local signature grouping in a service-scoped population:
 
 ```kql
-Traces | project trace_id, ['span.service.name'], ['span.name'], ['span.status.code'] $$ <<Traces | where ['span.service.name'] == 'checkout'>>
+Traces | project trace_id, ['span.span_id'], ['span.service.name'], ['span.name'], ['span.status.code'] $$ <<Traces | where ['span.service.name'] == 'checkout'>>
 ```
 
 Set `--include-spans true` and replace `checkout` with the selected service. The span predicate
 selects traces containing that service; group matching spans locally by service and observed
-signature `E`. This detail pull is not the affected-ID denominator.
+signature `E`. Identify spans by `(trace_id, span.span_id)`. This detail pull is not the
+affected-ID denominator.
 
 ## Impact, timing and contributing errors
 
