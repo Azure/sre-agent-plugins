@@ -1,16 +1,18 @@
 ---
 name: trace_metrics_query
-description: Request, error and duration (RED) queries for Azure Monitor Workspace trace-derived metrics (trace.requests, trace.errors, trace.duration) - request rate, error percentage, p50/p99 by service and operation, raw error deltas - plus the matching Trace Store queries to find contributing traces. Use for RED or trend questions, "are there errors", or reconciling a dashboard with traces.
+description: Request, error and duration (RED) queries for Azure Monitor Workspace trace-derived metrics (trace.requests, trace.errors, trace.duration) - request rate, error percentage, p50/p99 by service and operation, raw error deltas - plus trace queries to find examples that explain metric patterns. Use for RED or trend questions, "are there errors", or reconciling a dashboard with traces.
 ---
 
 # Trace metrics queries
 
-When using Trace Store for trace samples or contributors, load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
+When using traces to explain metric patterns, load [trace-investigation-rules](../trace-investigation-rules/SKILL.md) once and apply its shared scope, unit and coverage rules. Use the Azure MCP tool descriptions for command mechanics and query construction. This contract does not apply to a PromQL-only request. Run only the matching metric or trace query; do not dispatch a root-cause workflow unless the user asks for diagnosis.
 
 ## PromQL
 
-Use the agent's `az` tool and its identity with the workspace query endpoint, found in the
-Azure Monitor workspace ARM property `properties.metrics.prometheusQueryEndpoint`:
+Use Azure SRE Agent's `RunAzCliReadCommands` tool for the read-only `az rest` request below.
+Attach this tool to the skill after importing the plugin; the plugin package does not grant CLI
+access. The request uses the agent's identity, which needs access to the workspace
+Prometheus query endpoint in `properties.metrics.prometheusQueryEndpoint`:
 
 ```text
 az rest --method get --resource https://prometheus.monitor.azure.com --url "<workspace Prometheus query endpoint>/api/v1/<query|query_range|series|label/__name__/values>?..."
@@ -23,37 +25,73 @@ given Trace Store account's metrics is unverified. Other SRE Agent hosts' `az` t
 are also unverified. If access or the tool is unavailable, state the limitation; trace samples
 are not metric totals.
 
-- **Observed, one agent/workspace:** `label/__name__/values` listed `trace.duration`,
-  `trace.errors` and `trace.requests`. `/series` for `{__name__="trace.requests"}` returned
-  `trace.service.name`, `trace.name`, `trace.status` (`ok`/`error`) and
-  `microsoft.amwresourceid` labels; `query_range` for
-  `{__name__="trace.requests","trace.service.name"="frontend"}` returned samples. Labels for
-  `trace.errors` and `trace.duration` are unverified; discover them before grouping.
-- **Observed:** dotted metric names use `{__name__="..."}`; `=~` on `__name__` was rejected
-  with `Not implemented: Metric name only support equality(=) filter`.
-- **Docs:** [Prometheus API](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/prometheus-api-promql)
-  requires one `__name__` matcher per fetch, limits `/series` to 12 hours and `/query_range`
-  to 32 days including range selectors. The `/series` 12-hour clamp has not been verified.
-- **Access:** docs specify Monitoring Data Reader; Monitoring Reader on the workspace plus
-  Reader on the resource group was enough on the one tested workspace (observed), not a
-  general access rule.
-- **Observed:** an empty instant result can reflect a newest sample outside the lookback window;
-  one workspace had a roughly four-hour gap with unknown cause. Retry with `query_range` before
-  concluding there is no data.
+- **Discover metrics and labels:** use `label/__name__/values` to verify the requested Rate,
+  Errors, and Duration (RED) metrics (`trace.requests`, `trace.errors`, `trace.duration`) are
+  available. Query `/series` with one exact `__name__` matcher and explicit time bounds per
+  metric; use only that metric's returned labels when building `query_range`. Do not assume RED
+  metrics share labels.
+- **Select metric names exactly:** use equality matchers such as `{__name__="trace.requests"}`;
+  regex matchers on `__name__` are unsupported.
+- **Respect API limits:** the
+  [Prometheus API](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/prometheus-api-promql)
+  allows one `__name__` matcher per fetch, limits `/series` to 12 hours and `/query_range`
+  to 32 days including range selectors. Keep requests within these limits; do not rely on an
+  unverified server-side `/series` clamp.
+- **Use documented access:** assign Monitoring Data Reader as specified by the docs and verify
+  access at the target workspace scope. Do not infer the minimum required role from a successful
+  request made under a broader or different assignment.
+- **Check empty results:** if an instant query returns no samples, inspect an explicit
+  `query_range` and its latest sample before concluding there is no data. An empty instant result
+  alone does not establish a data gap or its cause.
 
-For RED questions, inspect the returned series and verify metric type, units, labels and
-coverage before choosing calculations. Compute request rates from the verified request metric;
-compute error percentages only with compatible error and request populations and denominators;
-compute duration percentiles only when the duration metric supports them. If a prerequisite is
-unknown, report the missing evidence rather than inventing a rate or percentile.
+The [trace-derived metrics documentation](https://learn.microsoft.com/en-us/azure/azure-monitor/app/trace-derived-metrics)
+defines these metrics and shared dimensions:
 
-## Trace Store contributors
+| Metric | Type / unit | Dimensions | Meaning and derived measure |
+|---|---|---|---|
+| `trace.requests` | Delta counter | `trace.name` (root span name), `trace.service.name` (root span service), `trace.status` (`ok` or `error`) | Number of trace requests; derive request rate over time. |
+| `trace.errors` | Delta counter | `trace.name` (root span name), `trace.service.name` (root span service), `trace.status` (`ok` or `error`) | Number of error traces; derive error percentage only against a compatible `trace.requests` population. |
+| `trace.duration` | Exponential histogram, seconds | `trace.name` (root span name), `trace.service.name` (root span service), `trace.status` (`ok` or `error`) | End-to-end trace duration distribution; derive percentiles only when the returned histogram supports them. |
 
-Use `monitor traces query run` to inspect contributors in the same workspace and requested
-population. Start the trace window earlier than the metric window: metric timestamps follow
-processing and SDK collection, not trace event time. Apply the shared coverage rules. A
-`root_span_name` is useful only when the requested operation is represented by a stored root;
-otherwise use the observed span or service that matches the question. Metric label values may be
-lowercased, so verify case against observed trace data. Keep trace samples distinct from metric
-totals. Equal histogram sums do not establish duplicate traces. A dip and later burst alone do
-not prove catch-up.
+Use `/series` to verify which dimensions are present for each metric in the selected workspace
+before grouping. Confirm compatible labels, time windows and populations before calculating rates
+or percentages; if a prerequisite is unknown, report the missing evidence instead of inventing a
+result.
+
+## Find example traces
+
+Correlate a metric series to trace samples as a population match, not a one-to-one mapping:
+
+1. Record the metric name, exact returned label set, workspace and anomalous timestamps or range.
+2. Run `monitor traces field list` for that workspace. Match metric labels only to fields with
+   verified equivalent meaning; check field scope and casing/normalization. A live field-list
+   check confirmed `root_span_name` and `root_span_service_name` as strings and
+   `root_span_status_code` as an integer in one workspace; verify availability in the target
+   workspace. Match `trace.name` to `root_span_name` and `trace.service.name` to
+   `root_span_service_name` only when their returned values agree. `trace.status` uses
+   `ok`/`error`, while the root status field is numeric, so confirm that mapping before filtering
+   on it.
+3. Run `monitor traces query run` in the same workspace, filtering only on verified
+   field/value mappings and a bounded time range. For root-level metrics, preserve the trace
+   context with a top-level projection:
+
+   ```kql
+   Traces | where root_span_name == 'operation-name' | where root_span_status_code == 1 | project trace_id, root_span_name, root_span_service_name, root_span_status_code, duration_nano, span_count
+   ```
+
+   Replace `operation-name` and the numeric status with values verified against the metric
+   labels and Trace Store fields. The projection shape returned 39 complete rows in a bounded
+   validation query; this confirms the fields can be projected, not that metric totals or the
+   string-to-integer status mapping are equivalent. Use `root_span_service_name` to check service
+   alignment, and filter on it only after confirming the label mapping. Set explicit UTC
+   `--start-time` and `--end-time`; start before the metric window to account for processing and
+   SDK collection delay, since metric timestamps are not trace event times.
+4. Use matching traces as examples that explain the metric pattern. Note unmatched labels,
+   population differences and trace coverage; do not treat trace sample counts as metric totals
+   or claim an exact trace-to-point link unless the metric result provides one.
+
+Apply the shared coverage rules. A `root_span_name` is useful only when the requested operation
+is represented by a stored root; otherwise use the observed span or service that matches the
+question. Metric label values may be lowercased, so verify case against observed trace data.
+Equal histogram sums do not establish duplicate traces. A dip and later burst alone do not prove
+catch-up.
