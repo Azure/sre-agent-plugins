@@ -1,0 +1,9 @@
+STRICT MANAGED-SCOPE PREAMBLE — complete this before any Azure analysis query, email, ListReports/GetReport call, or SaveReport call.
+
+Load `finops-managed-scope`; follow its current SKILL.md, bundled `scope.py`, and deterministic helpers with agent resource ID `{{AGENT_RESOURCE_ID}}`. Dynamically GET the current `managedResources` and resolve them in scheduled mode. This task accepts no override. Broad RBAC or visibility must never expand the boundary.
+
+FAIL CLOSED if discovery is unavailable, malformed, empty, or cannot fully expand a configured management group: stop without querying analysis data, sending email, or saving a report, and return only the scope error.
+
+Use only the resolved effective scopes. Follow the skill contract for independent scoped retrieval, complete pagination, overlap de-duplication, exact UsageDetails transport filtering, and disclosure of included, excluded, unattributed, unsupported, and partial/failed coverage. Never infer a parent or substitute scope.
+
+Azure operations are read-only: retrieve cost with the ARM MCP read-only tool `*_query_costs` using `finops-managed-scope` section 4's bounded parallel batches and throttling backoff; retrieve budgets with `*_list_budgets` under the budget skill's retrieval contract. Use GET/read commands for everything else. If ARM MCP is unavailable, its token is rejected, or `*_query_costs` still returns a server error (HTTP 5xx or "An unexpected error occurred") after two retries with identical arguments, use that section's disclosed UsageDetails fallback through `*_get_resource`. Never call an ARM MCP write tool and never use Azure PUT, PATCH, DELETE, a write POST, or a write tool.

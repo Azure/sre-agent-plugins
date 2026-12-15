@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "retiredTasks": [
+    {"defaultName": "FinOps: Rightsizing Review (Weekly)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: Cost Overview (Live Report, Daily)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: Rightsizing Savings (Live Report, Weekly)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: Budget Status (Live Report, Daily)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: Cost Optimization (Live Report, Weekly)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: AI Spend (Live Report, Weekly)", "reason": "Consolidated into the daily dashboard."},
+    {"defaultName": "FinOps: Cost vs Reliability (Live Report, Weekly)", "reason": "Consolidated into the daily dashboard."}
+  ],
+  "tasks": [
+    {
+      "id": "cost-anomaly",
+      "defaultName": "FinOps: Cost Anomaly Detection (Daily)",
+      "description": "Read-only managed-resource cost anomaly alerts; no separate Live Report.",
+      "defaultCron": "0 14 * * *",
+      "prompt": "prompts/cost-anomaly.txt"
+    },
+    {
+      "id": "dashboard-report",
+      "defaultName": "FinOps: Dashboard (Live Report, Daily)",
+      "description": "One consolidated FinOps dashboard using the setup-confirmed managed, tenant-wide or selected-subscription boundary, with cost, allocation, planning, efficiency, risk and data coverage sections.",
+      "defaultCron": "30 14 * * *",
+      "defaultReportName": "FinOps: Dashboard",
+      "prompt": "prompts/dashboard-report.txt"
+    }
+  ]
+}
