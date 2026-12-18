@@ -115,7 +115,7 @@ access controls for the intended audience.
 | `finops-update` | Preserve setup settings, refresh scheduled prompts and rebuild the existing dashboard after plugin updates |
 | `finops-managed-scope` | Managed-resource guard plus isolated explicit dashboard-policy resolver |
 | `finops-cost-anomaly-detection` | Spikes with deployment/Activity Log and optional GitHub correlation |
-| `finops-rightsizing-advisor` | Advisor/utilization-backed rightsizing and waste |
+| `finops-rightsizing-advisor` | Advisor/utilization-backed rightsizing and waste; applies the customer's Advisor settings and shows each reservation or savings plan once |
 | `finops-cost-allocation` | Tag showback, unallocated spend and tag coverage |
 | `finops-budget-governance` | Native-period budgets, forecasts and gaps |
 | `finops-budget-editor` | Human-reviewed budget proposal scripts, never unattended writes |
