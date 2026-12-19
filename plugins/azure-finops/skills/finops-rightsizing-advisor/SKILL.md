@@ -17,7 +17,8 @@ For cost *spikes* and their root cause, use `finops-cost-anomaly-detection` inst
 ## Required access
 
 - **Reader** on the subscription/resource groups for Advisor, Resource Graph, and Azure Monitor
-  metrics. Per-resource monthly cost comes from the **ARM MCP connector**'s read-only `*_query_costs` tool;
+  metrics (Advisor itself needs only `Microsoft.Advisor/recommendations/read` and
+  `Microsoft.Advisor/configurations/read`, also included in Cost Management Reader). Per-resource monthly cost comes from the **ARM MCP connector**'s read-only `*_query_costs` tool;
   its connector identity (normally the agent's managed identity) needs **Cost Management Reader** (the agent identity needs it only for the
   UsageDetails fallback). Without cost, savings are still estimated from Advisor where available but
   resources with no Advisor number show unknown cost.
@@ -60,6 +61,55 @@ excluded rows/resources, unattributed cost rows, and any scope/API coverage gaps
 
 ### Step 1 — Pull Azure Advisor cost recommendations
 
+**Primary path: Resource Graph with Advisor's own filters.** The rules come from the ARM MCP
+`azure-optimization` skill v0.1.0. Load the bundled helper in the sandbox:
+
+```python
+read_skill_file(skill_name="finops-rightsizing-advisor", file_path="advisor_query.py")
+# save the content as advisor_query.py next to rightsize.py, then:
+from advisor_query import build_advisor_queries, normalize_advisor_rows, unattached_disk_summary
+q = build_advisor_queries("<EFFECTIVE_SCOPE>")  # /subscriptions/<id> or /subscriptions/<id>/resourceGroups/<rg>
+```
+
+For each effective scope, run both returned queries with the read-only Resource Graph CLI, using the
+exact single-line text (it contains only single quotes, so it can be wrapped in double quotes):
+
+```bash
+az graph query --subscriptions <EFFECTIVE_SUBSCRIPTION_ID> -q "<q['recommendations']>" --first 1000 -o json
+az graph query --subscriptions <EFFECTIVE_SUBSCRIPTION_ID> -q "<q['unattached_disks']>" -o json
+```
+
+Page the first query with `--skip-token` until no token is returned, keeping the same query and
+`--subscriptions` value. Then call `normalize_advisor_rows(all_rows, "<EFFECTIVE_SCOPE>")` and pass
+the combined result as `advisor` to `recommend_rightsizing`. What the query and helper do:
+
+- Keep only **New**, untracked cost recommendations (the same open set the Advisor portal shows).
+- Respect the customer's **Advisor configuration**: excluded subscriptions and resource groups are
+  skipped, and underutilized VM / VM scale set recommendations must be below the configured
+  low-CPU threshold.
+- Show **one** reservation or savings plan recommendation per purchase: only the 3-year term with
+  a 30-day lookback. Advisor publishes several term and lookback variants of the same purchase;
+  listing all of them would repeat the same saving.
+- Use Advisor's savings amount. If Resource Graph does not carry it, use the **contracted**
+  (negotiated-price) daily saving, which matches the Advisor API; only if that is also missing,
+  use the retail-price estimate. Never use `estimatedAccumulatedSavings` (that is savings already
+  missed, not future savings).
+- Never convert currencies. A non-USD quote keeps `savingsUsd = None` and is shown in the
+  evidence text in its own currency.
+- Leave out Advisor's unattached-disk recommendation. Unattached disks are still found by the
+  Step 2 inventory. Summarize the second query with
+  `unattached_disk_summary(disk_rows, effective_scopes)` and, when the count is above 0, add one
+  line to the chat answer: "Review disks that are not attached to a VM: **N** found.", followed
+  by a markdown link with the text "Take action in Advisor" whose target is the summary's
+  `advisorUrl`. Never list the disks from this summary.
+
+Rows come back only for resources the agent identity can read. Advisor needs
+`Microsoft.Advisor/recommendations/read` and `Microsoft.Advisor/configurations/read`, which
+Reader and Cost Management Reader both include.
+
+**Fallback.** If the Resource Graph CLI is not available or a query fails after one retry, state that
+the Advisor configuration filters could not be applied and use the command below instead:
+
 ```bash
 az advisor recommendation list \
   --subscription <EFFECTIVE_SUBSCRIPTION_ID> \
@@ -81,7 +131,7 @@ Run once per unique effective subscription, or once per unique effective RG when
 not fully managed. After either command, retain only recommendations whose normalized
 `resourceMetadata.resourceId`/`impactedValue` is inside the corresponding effective scope.
 
-Flatten each recommendation to the shape `rightsize.py` expects:
+Flatten each fallback recommendation to the shape `rightsize.py` expects:
 `{resourceId, problem, recommendation, targetSku, savingsUsd}` — `resourceId` from
 `resourceMetadata.resourceId` (or the `impactedValue`), `problem`/`recommendation` from
 `shortDescription`, and `savingsUsd` from `extendedProperties.savingsAmount`/`annualSavingsAmount`
@@ -249,7 +299,8 @@ recs = recommend_rightsizing(
 
 Produce a ranked table: resource (id + type), kind, current SKU, recommended action, current monthly
 $, estimated monthly savings $, validated, and the evidence/sources. Call out the **total estimated
-monthly savings** at the top. Clearly mark `validated=False` and unvalidated rows as "verify first".
+monthly savings** at the top (USD only; never add amounts in other currencies). After the table,
+add the unattached-disk summary line from Step 1 when its count is above 0. Clearly mark `validated=False` and unvalidated rows as "verify first".
 List `kind="review"` rows in a separate **"High spend, no idle rule yet — review"** section so the
 report's coverage is complete by spend even where no automated recommendation exists.
 Recommend only — do not perform any resize/deallocate/delete. If nothing clears the threshold, say so
@@ -260,6 +311,7 @@ Read-only only. Do not use any Azure write operation or ARM MCP write tool.
 ## Notes
 
 - Storage hot→cold tiering and reservation/savings-plan suggestions come through Advisor (Step 1) and
-  flow through as `advisor` findings; utilization validation applies only to VM CPU today.
+  flow through as `advisor` findings; Step 1 keeps only the 3-year, 30-day-lookback variant of each
+  reservation or savings plan suggestion. Utilization validation applies only to VM CPU today.
 - The 50% one-tier savings estimate and the CPU thresholds are tunable via `recommend_rightsizing`
   keyword args if a subscription needs a different risk posture.
