@@ -9,7 +9,7 @@ managed-scope filter as a defensive check.
 
 Fail-closed rules enforced here:
 - every queried scope must be an effective managed scope (or explicitly confirmed);
-- costs must be USD (``metric=PreTaxCostUSD``);
+- USD defaults to ``metric=PreTaxCostUSD``; GBP requires ``PreTaxCost`` and GBP rows;
 - a result with a ``nextLink`` was truncated at ``top`` rows and is incomplete;
 - date slices for one scope must share one query shape and must not overlap or leave
   gaps inside the requested window;
@@ -26,9 +26,16 @@ from itertools import zip_longest
 from scope import canonicalize_scope, filter_usage_details, resolve_managed_scopes
 
 USD_METRIC = "PreTaxCostUSD"
+GBP_METRIC = "PreTaxCost"
 MAX_TOP = 5000
 LOOKBACK_DAYS = 92
 SOURCE = "arm-mcp:query_costs"
+
+
+def _metric_for(currency):
+    if currency not in ("USD", "GBP"):
+        raise ValueError("currency must be USD or GBP")
+    return USD_METRIC if currency == "USD" else GBP_METRIC
 
 _COST_COLUMNS = {"pretaxcostusd", "costusd"}
 _NON_USD_COST_COLUMNS = {"pretaxcost", "cost", "amortizedcost"}
@@ -98,6 +105,7 @@ def plan_cost_queries(
     top=MAX_TOP,
     as_of=None,
     slice_days=None,
+    currency="USD",
 ):
     """Return scoped ``query_costs`` arguments, optionally pre-sliced by UTC date.
 
@@ -107,8 +115,10 @@ def plan_cost_queries(
     ``start`` older than the tool's 92-day lookback is rejected up front.
     ``slice_days`` bounds each Daily query's inclusive date span before retrieval,
     avoiding predictable oversized history probes. It does not guarantee a row count.
+    ``currency`` defaults to USD; GBP requests billed PreTaxCost.
     """
 
+    selected_metric = _metric_for(currency)
     resolved = resolve_managed_scopes(
         managed_scopes, management_group_expansions=management_group_expansions
     )
@@ -153,7 +163,7 @@ def plan_cost_queries(
             "scope": scope,
             "from": start_date.isoformat(),
             "to": end_date.isoformat(),
-            "metric": USD_METRIC,
+            "metric": selected_metric,
             "top": int(top),
         }
         if granularity:
@@ -303,14 +313,14 @@ def _date_value(value):
 
 def _field_name(column):
     key = column.casefold()
-    if key in _COST_COLUMNS:
+    if key in _COST_COLUMNS or column == GBP_METRIC:
         return "cost"
     if key in _COLUMN_FIELDS:
         return _COLUMN_FIELDS[key]
     return column[:1].lower() + column[1:]
 
 
-def _rows(properties, index):
+def _rows(properties, index, currency):
     columns = properties.get("columns")
     rows = properties.get("rows")
     if not isinstance(columns, list) or not isinstance(rows, list):
@@ -319,8 +329,16 @@ def _rows(properties, index):
     for column in columns:
         name = column.get("name") if isinstance(column, dict) else column
         names.append(_text(name))
+    if currency == "GBP":
+        if names.count(GBP_METRIC) != 1 or any(
+            name.casefold() in _COST_COLUMNS | _NON_USD_COST_COLUMNS and name != GBP_METRIC
+            for name in names
+        ):
+            raise ValueError(f"query_costs result {index} requires exact {GBP_METRIC} cost column")
+        if names.count("Currency") != 1:
+            raise ValueError(f"query_costs result {index} requires exact Currency column")
     lowered = {name.casefold() for name in names}
-    if not lowered & _COST_COLUMNS:
+    if currency == "USD" and not lowered & _COST_COLUMNS:
         if lowered & _NON_USD_COST_COLUMNS:
             raise ValueError(
                 f"query_costs result {index} is not in USD; re-query with metric={USD_METRIC}"
@@ -366,6 +384,7 @@ def prepare_cost_query(
     expected_scopes=None,
     confirmed_scopes=None,
     require_complete=True,
+    currency="USD",
 ):
     """Validate persisted ``query_costs`` results and filter them to managed scope.
 
@@ -376,9 +395,11 @@ def prepare_cost_query(
 
     Returns the ``filter_usage_details`` coverage plus query diagnostics. With
     ``require_complete=False`` truncation, gaps and missing scopes are reported
-    through ``partial``/``warnings`` instead of raising.
+    through ``partial``/``warnings`` instead of raising. GBP requires an exact
+    PreTaxCost column and a Currency column with GBP on every row.
     """
 
+    selected_metric = _metric_for(currency)
     resolved = resolve_managed_scopes(
         managed_scopes, management_group_expansions=management_group_expansions
     )
@@ -426,9 +447,10 @@ def prepare_cost_query(
             )
         scope = allowed[key]
         metric = _text(arguments.get("metric"))
-        if metric.casefold() != USD_METRIC.casefold():
+        if (metric != selected_metric if currency == "GBP" else
+                metric.casefold() != selected_metric.casefold()):
             raise ValueError(
-                f"query_costs record {index} must use metric={USD_METRIC}, got {metric or 'default'}"
+                f"query_costs record {index} must use metric={selected_metric}, got {metric or 'default'}"
             )
         shape = _shape(arguments)
         if shapes.setdefault(key, shape) != shape:
@@ -456,11 +478,13 @@ def prepare_cost_query(
         subscription, resource_group = _scope_parts(scope)
         slice_id = f"{start_date.isoformat()}..{end_date.isoformat()}"
         slices_by_scope.setdefault(key, []).append((start_date, end_date, index))
-        for item in _rows(properties, index):
-            currency = _text(item.get("currency"))
-            if currency and currency.upper() != "USD":
+        for item in _rows(properties, index, currency):
+            row_currency = _text(item.get("currency"))
+            if currency == "GBP" and row_currency != "GBP":
+                raise ValueError(f"query_costs record {index} requires GBP on every Currency row")
+            if currency == "USD" and row_currency and row_currency.upper() != "USD":
                 raise ValueError(
-                    f"query_costs record {index} returned {currency}; re-query with metric={USD_METRIC}"
+                    f"query_costs record {index} returned {row_currency}; re-query with metric={USD_METRIC}"
                 )
             if subscription and not item.get("subscriptionId"):
                 item["subscriptionId"] = subscription
@@ -578,17 +602,20 @@ def prepare_cost_query(
                 "included": len(tallies["included_rows"]),
                 "excluded": len(tallies["excluded_rows"]),
                 "unattributed": len(tallies["unattributed_rows"]),
-                "cost_usd": cost,
+                "cost_usd" if currency == "USD" else "cost_amount": cost,
+                **({"currency": "GBP"} if currency == "GBP" else {}),
                 "partial": is_partial,
                 "detail": SOURCE,
             }
         )
 
+    if currency == "GBP":
+        coverage = {key: value for key, value in coverage.items() if not key.endswith("_usd")}
     return {
         **coverage,
         "source": SOURCE,
-        "currency": "USD",
-        "metric": USD_METRIC,
+        "currency": currency,
+        "metric": selected_metric,
         "result_count": len(result_list),
         "retrieved_row_count": len(rows),
         "scopes_queried": sorted(
@@ -653,14 +680,18 @@ def summarize_cost_overview(prepared, *, top=15):
         ordered = sorted(items, key=lambda item: (-item[1], item[0].casefold(), item[0]))
         return ordered[:top]
 
+    currency = prepared.get("currency", "USD")
+    _metric_for(currency)
+    amount_key = "cost_usd" if currency == "USD" else "cost_amount"
     return {
-        "total_usd": total,
-        "daily": [{"date": day, "cost_usd": cost} for day, cost in sorted(daily.items())],
+        **({"total_usd": total} if currency == "USD" else
+           {"currency": "GBP", "total_amount": total}),
+        "daily": [{"date": day, amount_key: cost} for day, cost in sorted(daily.items())],
         "by_service": [
-            {"service": name, "cost_usd": cost} for name, cost in ranked(services.items())
+            {"service": name, amount_key: cost} for name, cost in ranked(services.items())
         ],
         "by_resource_group": [
-            {"resource_group": name, "cost_usd": cost} for name, cost in ranked(groups.values())
+            {"resource_group": name, amount_key: cost} for name, cost in ranked(groups.values())
         ],
         "partial": prepared.get("partial", False),
         "warnings": list(prepared.get("warnings") or []),
