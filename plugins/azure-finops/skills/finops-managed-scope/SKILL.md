@@ -175,6 +175,7 @@ queries = plan_cost_queries(
     start="2026-10-12", end="2026-11-10",          # inclusive UTC dates
     granularity="Daily",                            # omit for totals over the window
     group_by="ResourceGroupName,ServiceName",       # at most 5 dimensions; tags unsupported
+    currency="USD",                                 # default; use "GBP" for billed GBP
 )
 # Combine pending queries from independent shapes before scheduling.
 from cost_query import batch_cost_queries
@@ -182,9 +183,12 @@ batches = batch_cost_queries(queries)            # <=4 calls total, <=2 per subs
 ```
 
 - Call `query_costs` once per planned argument object, **exactly as returned** (it pins
-  `metric=PreTaxCostUSD`, explicit `from`/`to`, `top=5000`, and one effective scope).
-  Never widen `scope`; management groups are already expanded to their subscriptions, and
-  resource-group scopes are queried directly.
+  explicit `from`/`to`, `top=5000`, and one effective scope). The default `currency="USD"`
+  pins `metric=PreTaxCostUSD` for existing callers; explicit `currency="GBP"` pins
+  `metric=PreTaxCost` for billed GBP. Never mix currencies in one preparation or total:
+  use the same currency in planning and preparation and reject any GBP result without an
+  exact `PreTaxCost` column, a `Currency` column and GBP in every row. Never widen `scope`;
+  management groups are already expanded to subscriptions, and RG scopes are queried directly.
 - Persist each call as `{"arguments": <the arguments>, "result": <raw tool output>}`. When
   the runtime saves a large result to a file, load that file in Python; do not copy rows
   through the conversation.
@@ -225,21 +229,27 @@ coverage = prepare_cost_query(
     managed_resources,
     management_group_expansions=mg_descendants,
     window=("2026-10-12", "2026-11-10"),
+    currency="USD",  # default; set "GBP" only for matching GBP plans/results
 )
 ```
 
 `prepare_cost_query` fails closed on a queried scope outside the managed boundary, a
-non-USD metric, a tool error, mixed query shapes for one scope, overlapping slices,
+metric inconsistent with its currency, a tool error, mixed query shapes for one scope, overlapping slices,
 truncated results, date gaps, and unqueried scopes. Set `require_complete=False` only after
 retries and splitting fail; then disclose `partial`, `warnings`, `truncated_slices`,
 `date_gaps`, and `missing_scopes` on every downstream total. For an interactive outside
 scope confirmed under section 3, pass it in both `expected_scopes` and `confirmed_scopes`.
 
 Rows are flattened to the same keys the FinOps helpers already consume: `date` (daily
-granularity), `cost` (USD), `resourceId`, `resourceGroup` (derived from the resource ID or
-RG scope when not grouped), `subscriptionId`, `serviceName`, `meterCategory`,
-`meterSubCategory`, `meterName`, `resourceType`, `resourceLocation`, and `chargeType`.
-`query_costs` cannot group by tag; join resource IDs to Resource Graph tags when needed.
+granularity), `cost` (in the validated selected currency), `resourceId`, `resourceGroup`
+(derived from the resource ID or RG scope when not grouped), `subscriptionId`,
+`serviceName`, `meterCategory`, `meterSubCategory`, `meterName`, `resourceType`,
+`resourceLocation`, and `chargeType`. GBP preparation returns `currency="GBP"`,
+`metric="PreTaxCost"`, neutral `cost_amount` in scope coverage and no USD aliases;
+`summarize_cost_overview` returns `total_amount` and per-row `cost_amount`. USD output
+remains backward compatible. Do not pass GBP totals to USD-only consumers or convert
+GBP to USD by relabeling. `query_costs` cannot group by tag; join resource IDs to
+Resource Graph tags when needed.
 Pass `coverage["included_rows"]` to analysis helpers and `coverage["scope_coverage"]` to
 report models. ARM MCP reads run as the identity configured on the connector (the agent's
 managed identity when set up as documented); that identity's Azure RBAC and Cost Management
