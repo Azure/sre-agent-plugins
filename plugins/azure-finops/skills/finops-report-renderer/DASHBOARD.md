@@ -1,7 +1,7 @@
 # Consolidated dashboard contract
 
 The setup task saves **FinOps: Dashboard**, one daily-refreshed Live Report with 18 sections. The first, **Decision briefing**, is built by `briefing.py` (see below).
-Keep `dashboard.py`, `models.py`, `render.py`, `theme.css`, `dashboard.css`, `briefing.py`, `fluent-icons.svg`, and `microsoft-product-icons.svg`
+Keep `dashboard.py`, `models.py`, `render.py`, `dashboard-script.html`, `theme.css`, `dashboard.css`, `briefing.py`, `fluent-icons.svg`, and `microsoft-product-icons.svg`
 together. There are no third-party scripts, fonts, network calls or view-time Azure tools in
 dashboard HTML. CSP nonces are substituted by SaveReport. Without JavaScript, all sections remain
 readable; with it, tabs support keyboard navigation, the mobile section selector, table search and
@@ -43,6 +43,8 @@ viewed. Filtering and revisiting a chart do not replay the entrance animation. M
 for reduced-motion preferences, and printing cancels animation to show complete plots.
 This is presentation only: it does not fetch fresh costs or change the saved snapshot.
 Browsers without animation support, and no-JavaScript views, retain complete static charts.
+
+For GBP, pass `currency="GBP"` to `build_dashboard_model`. Overview needs `currency="GBP"`, `total_amount`, and `cost_amount` in daily, service and group rows. Explorer rows need `currency="GBP"` and `cost_amount`; use `build_explorer_rows(included_rows, currency="GBP")`. Both 30-day source envelopes and 90-day history envelopes require `currency="GBP"`, and each history row requires matching currency. Scope coverage uses `cost_amount`. Missing/mixed currency or USD cost fields fail validation; the renderer does not reinterpret USD as GBP. Overview, Explorer and history show GBP in charts, tables and CSV. The other cost-dependent tabs and decision briefing are marked unsupported until native-currency adapters are provided; budget amounts retain their independently supplied currencies. USD remains the default.
 
 The default is the saved snapshot's most recent **30 inclusive UTC days**. When the scheduled
 90-day history is complete, the date control offers **Last 90 days** and a custom inclusive
