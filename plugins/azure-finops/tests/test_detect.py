@@ -209,5 +209,70 @@ def test_partial_last_day_not_flagged_end_to_end():
     assert hits[0]["current_usd"] == 100.0
 
 
+def test_gbp_uses_native_amounts_and_currency_neutral_findings():
+    items = _series("Compute", 10, 28) + [_point("Compute", 100)]
+    for item in items:
+        item["currency"] = "GBP"
+    hits = detect.detect_anomalies(items, today=TODAY, currency="GBP",
+                                   dimensions=("meterCategory",))
+    assert len(hits) == 1
+    hit = hits[0]
+    assert hit["currency"] == "GBP"
+    assert hit["current_amount"] == 100
+    assert hit["baseline_mean_amount"] == 10
+    assert hit["baseline_std_amount"] == 0
+    assert hit["dod_delta_amount"] == 90
+    assert hit["wow_delta_amount"] == 90
+    assert hit["impact_amount"] == 90
+    assert hit["baseline_days_observed"] == 28
+    assert hit["triggers"] == ["baseline", "wow"]
+    assert not any(key.endswith("_usd") for key in hit)
+
+
+def test_gbp_threshold_is_in_pounds_and_ranking_uses_amount():
+    items = (_series("Big", 10, 28, resource_id="big")
+             + [_point("Big", 20, resource_id="big")]
+             + _series("Small", 10, 28, resource_id="small")
+             + [_point("Small", 16, resource_id="small")])
+    for item in items:
+        item["currency"] = "GBP"
+    result = detect.detect_anomalies(items, today=TODAY, currency="GBP",
+                                     min_delta_amount=7, dimensions=("meterCategory",))
+    assert [hit["value"] for hit in result] == ["Big"]
+    result = detect.detect_anomalies(items, today=TODAY, currency="GBP",
+                                     dimensions=("meterCategory",))
+    assert [hit["value"] for hit in result] == ["Big", "Small"]
+
+
+@pytest.mark.parametrize("currencies", [[None, "GBP"], ["GBP", "USD"], ["USD", "USD"],
+                                         ["GBP", None], ["gbp", "GBP"]])
+def test_gbp_fails_closed_on_missing_or_wrong_row_currency(currencies):
+    items = [_point("Compute", 10, offset=1), _point("Compute", 100)]
+    for item, currency in zip(items, currencies):
+        if currency is not None:
+            item["currency"] = currency
+    with pytest.raises(ValueError, match="GBP"):
+        detect.detect_anomalies(items, today=TODAY, currency="GBP")
+
+
+def test_gbp_rejects_legacy_usd_threshold_and_unknown_currency():
+    items = [_point("Compute", 10, offset=1), _point("Compute", 100)]
+    for item in items:
+        item["currency"] = "GBP"
+    with pytest.raises(ValueError, match="min_delta_usd"):
+        detect.detect_anomalies(items, today=TODAY, currency="GBP", min_delta_usd=5)
+    with pytest.raises(ValueError, match="currency"):
+        detect.detect_anomalies(items, today=TODAY, currency="EUR")
+
+
+def test_default_usd_contract_remains_unchanged():
+    items = [_point("Compute", 10, offset=1), _point("Compute", 100)]
+    result = detect.detect_anomalies(items, today=TODAY, dimensions=("meterCategory",))
+    assert "currency" not in result[0]
+    assert "current_amount" not in result[0]
+    assert result[0]["impact_usd"] == 90
+    assert detect.detect_anomalies(items, today=TODAY, min_delta_usd=100) == []
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
