@@ -79,6 +79,20 @@ def test_render_is_deterministic_secure_and_static():
     assert "Billing is still settling." in first
 
 
+def test_browser_script_is_a_complete_sibling_asset_without_html_drift():
+    asset = PATH.with_name("dashboard-script.html")
+    script = asset.read_text(encoding="utf-8")
+    assert script.startswith('\n<script nonce="{REPORT_NONCE}">\n')
+    assert script.endswith("})();\n</script>")
+    assert renderer._DASHBOARD_SCRIPT == script
+    dashboard = {"title": "Dashboard", "refreshedAt": REFRESHED_AT,
+                 "tabs": [{"id": "coverage", "title": "Coverage", "status": "ready"}]}
+    assert script in renderer.render_report(dashboard)
+    assert hashlib.sha256(renderer.render_report(_model()).encode("utf-8")).hexdigest() == (
+        "ef5561bd17d4687c5cf05a7586e447ed7113750e3e59edf0168ca040e454c420"
+    )
+
+
 def test_render_handles_empty_sections_and_no_chart():
     model = {
         "title": "Empty",
