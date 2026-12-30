@@ -7,8 +7,9 @@ description: Renders the consolidated FinOps dashboard with 18 sections (led by 
 
 **Scheduled default:** build the single **FinOps: Dashboard**, not six independent reports.
 Follow [DASHBOARD.md](DASHBOARD.md), call `build_dashboard_model` in `dashboard.py`, then
-`write_report` in `render.py`. Keep `dashboard.py`, `models.py`, `render.py`, `theme.css`,
-`dashboard.css`, `briefing.py`, `fluent-icons.svg`, and `microsoft-product-icons.svg` together. Dashboard charts,
+`write_report` in `render.py`. Keep `dashboard.py`, `models.py`, `render.py`,
+`dashboard-script.html`, `theme.css`, `dashboard.css`, `briefing.py`, `fluent-icons.svg`,
+and `microsoft-product-icons.svg` together. Dashboard charts,
 Microsoft Fluent system icons, and authorized Microsoft product artwork are inline SVG, with
 no external scripts or network dependencies. Product artwork has separate terms; see DASHBOARD.md.
 Source gaps retain their own visible tab and reason. Never replace a failed analysis with a
@@ -22,7 +23,7 @@ Overview and Cost explorer default to 30 inclusive UTC days and can use a preloa
 history or custom dates when both daily, scope-filtered cost queries completed. Other sections
 retain their native periods. Follow DASHBOARD.md for the history envelopes and fail explicitly
 if history is incomplete or exceeds the Live Report 10 MB limit; never silently truncate it.
-Opening the saved report makes no Azure calls.
+Opening the saved report makes no Azure calls. For GBP core cost snapshots, use `build_dashboard_model(..., currency="GBP")` with native GBP overview, explorer, scope coverage and history fields as specified in DASHBOARD.md; do not relabel USD outputs as GBP. Unadapted cost sections remain unsupported.
 
 The dashboard includes Light/Dark buttons, full-width signed column charts with drillable Other
 and switchable groupings (no pie or expandable category lists),
@@ -44,7 +45,7 @@ Adapters do no I/O, make no clock or network calls, and do not mutate their inpu
 
 ## Adapter API
 
-Load the exact `models.py`, `render.py`, and `theme.css` files into the same sandbox. Each adapter consumes an
+Load the exact `models.py`, `render.py`, `dashboard-script.html`, and `theme.css` files into the same sandbox. Each adapter consumes an
 existing deterministic analysis result and returns the generic model accepted by `render_report`
 and `write_report`:
 

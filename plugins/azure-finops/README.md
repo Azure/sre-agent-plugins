@@ -6,8 +6,8 @@ Install from the Plugin Marketplace, configure the ARM MCP connector, then say
 
 After updating the plugin, type **"Update the FinOps setup"** in chat. The `finops-update` skill
 refreshes the existing scheduled task prompts and rebuilds the existing dashboard in place. It
-preserves the saved dashboard scope and subscriptions, alert email, GitHub repository, configured
-task set and schedules. The update is explicit; installing a plugin does not change existing agent
+preserves the saved dashboard scope and subscriptions, native cost currency, alert email, GitHub repository,
+configured task set and schedules. The update is explicit; installing a plugin does not change existing agent
 tasks or reports by itself.
 
 ## Mandatory scope choice and OBO permissions
@@ -79,8 +79,12 @@ inline charts, light/dark themes and print/PDF. It never fetches Azure data in t
 Every source retains its own timestamp, period and ready/partial/unavailable/unsupported status.
 Missing optional data is not zero cost or a healthy score.
 
-The core six analyzers are reused; optional benefit, AKS allocation, business volume, carbon/energy,
-scenario, billing-export and policy sources populate additional sections only when available.
+The core six analyzers are reused where their currency contracts permit; optional benefit, AKS allocation,
+business volume, carbon/energy, scenario, billing-export and policy sources populate additional sections
+only when available. Native GBP PreTaxCost is an explicit setup option (`task-plan --cost-currency GBP`),
+including for an existing USD setup. Omit the flag to preserve saved currency (USD for new or legacy
+setups). GBP rows require exactly one GBP currency; there is no USD fallback, conversion or relabeling.
+USD-only analyzers remain visible as unavailable tabs with a reason, not bogus GBP-as-USD figures.
 This is Azure-only reporting, not a multi-cloud ingestion product.
 See the [normalized data contracts](skills/finops-report-renderer/DASHBOARD.md) for what each
 section needs and what it deliberately does not cover.
