@@ -482,3 +482,81 @@ def test_resource_type_rows_gain_consumed_service_namespace():
         [SUB],
     )
     assert prepared["included_rows"][0]["consumedService"] == "microsoft.cognitiveservices"
+
+
+def test_gbp_plan_retains_managed_scope_and_date_slices():
+    plans = cost_query.plan_cost_queries([RG], start="2026-11-01", end="2026-11-03",
+                                         granularity="Daily", slice_days=2, currency="GBP")
+    assert [(p["scope"], p["from"], p["to"], p["metric"]) for p in plans] == [
+        (RG, "2026-11-01", "2026-11-02", "PreTaxCost"),
+        (RG, "2026-11-03", "2026-11-03", "PreTaxCost"),
+    ]
+    for invalid in ("EUR", "", None, "gbp"):
+        with pytest.raises(ValueError, match="currency"):
+            cost_query.plan_cost_queries([RG], start="2026-11-01", end="2026-11-02", currency=invalid)
+
+
+def test_gbp_prepare_and_overview_have_no_usd_aliases():
+    records = [{"arguments": _args(RG, "2026-11-01", "2026-11-01", metric="PreTaxCost"),
+                "result": _result(["PreTaxCost", "UsageDate", "ResourceGroupName", "ServiceName", "Currency"],
+                                  [[1.1, 20261101, "managed", "Storage", "GBP"]])},
+               {"arguments": _args(RG, "2026-11-02", "2026-11-02", metric="PreTaxCost"),
+                "result": _result(["PreTaxCost", "UsageDate", "ResourceGroupName", "ServiceName", "Currency"],
+                                  [[2.2, 20261102, "managed", "Storage", "GBP"]])}]
+    prepared = cost_query.prepare_cost_query(records, [RG], currency="GBP",
+                                              window=("2026-11-01", "2026-11-02"))
+    assert prepared["currency"] == "GBP" and prepared["metric"] == "PreTaxCost"
+    assert prepared["included_cost"] == Decimal("3.3")
+    assert prepared["scope_coverage"][0]["cost_amount"] == Decimal("3.3")
+    assert not any("usd" in key for key in prepared)
+    assert not any("usd" in key for key in prepared["scope_coverage"][0])
+    overview = cost_query.summarize_cost_overview(prepared)
+    assert overview["currency"] == "GBP" and overview["total_amount"] == Decimal("3.3")
+    assert overview["daily"] == [{"date": "2026-11-01", "cost_amount": Decimal("1.1")},
+                                  {"date": "2026-11-02", "cost_amount": Decimal("2.2")}]
+    assert overview["by_service"] == [{"service": "Storage", "cost_amount": Decimal("3.3")}]
+    assert not any("usd" in key for key in overview)
+
+
+@pytest.mark.parametrize("columns,rows,metric,message", [
+    (["PreTaxCostUSD", "Currency"], [[1, "GBP"]], "PreTaxCost", "PreTaxCost"),
+    (["Cost", "Currency"], [[1, "GBP"]], "PreTaxCost", "PreTaxCost"),
+    (["PreTaxCost", "Currency"], [[1, "GBP"]], "PreTaxCostUSD", "PreTaxCost"),
+    (["PreTaxCost"], [[1]], "PreTaxCost", "Currency"),
+    (["PreTaxCost", "Currency"], [[1, "USD"]], "PreTaxCost", "GBP"),
+    (["PreTaxCost", "Currency"], [[1, ""]], "PreTaxCost", "GBP"),
+    (["PreTaxCost", "Currency"], [[1, None]], "PreTaxCost", "GBP"),
+    (["PreTaxCost", "Currency"], [[1, "EUR"]], "PreTaxCost", "GBP"),
+    (["PreTaxCost", "Currency"], [[1, "GBP"], [2, "USD"]], "PreTaxCost", "GBP"),
+])
+def test_gbp_rejects_wrong_metric_columns_or_currency(columns, rows, metric, message):
+    record = {"arguments": _args(RG, metric=metric), "result": _result(columns, rows)}
+    with pytest.raises(ValueError, match=message):
+        cost_query.prepare_cost_query([record], [RG], currency="GBP")
+
+
+def test_gbp_rejects_invalid_currency_and_incomplete_or_mismatched_slices():
+    record = {"arguments": _args(RG, metric="PreTaxCost"),
+              "result": _result(["PreTaxCost", "Currency"], [[1, "GBP"]], next_link="next")}
+    with pytest.raises(ValueError, match="currency"):
+        cost_query.prepare_cost_query([record], [RG], currency="EUR")
+    with pytest.raises(ValueError, match="truncated"):
+        cost_query.prepare_cost_query([record], [RG], currency="GBP")
+    record["result"] = _result(["PreTaxCost", "Currency"], [[1, "GBP"]])
+    changed = {"arguments": _args(RG, "2026-11-04", "2026-11-04", metric="PreTaxCost",
+                                groupBy="ServiceName"), "result": record["result"]}
+    with pytest.raises(ValueError, match="mix query shapes"):
+        cost_query.prepare_cost_query([record, changed], [RG], currency="GBP")
+    changed["arguments"].pop("groupBy")
+    with pytest.raises(ValueError, match="no cost data"):
+        cost_query.prepare_cost_query([record, changed], [RG], currency="GBP")
+
+
+def test_gbp_coverage_rows_carry_verified_currency_for_all_scopes():
+    records = [{"arguments": _args(RG, "2026-11-01", "2026-11-01", metric="PreTaxCost"),
+                "result": _result(["PreTaxCost", "UsageDate", "ResourceGroupName", "ServiceName", "Currency"],
+                                  [[1.1, 20261101, "managed", "Storage", "GBP"]])}]
+    prepared = cost_query.prepare_cost_query(records, [RG], currency="GBP",
+                                              window=("2026-11-01", "2026-11-01"))
+    assert prepared["scope_coverage"]
+    assert all(row["currency"] == "GBP" for row in prepared["scope_coverage"])
