@@ -831,3 +831,168 @@ def test_header_version_does_not_depend_on_neighbouring_files(tmp_path):
     (scratch / "stage1.py").write_text("print('scratch')")
     copied = load("scratch_render", scratch / "finops-report-renderer" / "render.py")
     assert copied.render_report(model) == baseline
+
+
+def gbp_fixture():
+    sources, history = history_fixture()
+    overview = sources['overview']['data']
+    overview['currency'] = 'GBP'
+    overview['total_amount'] = overview.pop('total_usd')
+    for field in ('daily', 'by_service', 'by_resource_group'):
+        for row in overview[field]:
+            row['cost_amount'] = row.pop('cost_usd')
+    for key in ('overview', 'explorer'):
+        sources[key]['currency'] = 'GBP'
+        history[key]['currency'] = 'GBP'
+        for row in history[key]['data']:
+            row['currency'] = 'GBP'
+    for row in sources['explorer']['data']:
+        row['cost_amount'] = row.pop('cost_usd')
+        row['currency'] = 'GBP'
+    return sources, history
+
+
+def test_gbp_core_dashboard_history_and_rendering():
+    sources, history = gbp_fixture()
+    model = build(sources, cost_history=history, currency='GBP',
+                  scope_coverage=[{'scope': SCOPE, 'included': 4, 'excluded': 0,
+                                   'unattributed': 0, 'cost_amount': Decimal('3.006'), 'currency': 'GBP'}])
+    assert len(model['tabs']) == 18
+    assert model['currency'] == 'GBP'
+    assert tab(model, 'overview')['metrics'][0]['value'] == '3.01 GBP'
+    assert tab(model, 'explorer')['sections'][0]['rows'][0][-1].endswith('GBP')
+    output = renderer.render_report(model)
+    assert 'Cost (GBP)' in output and 'Daily ActualCost (GBP)' in output
+    assert 'USD cents' not in output and 'Cost (USD)' not in output
+    assert '£' in output or ' GBP' in output
+    assert 'cost_usd' not in str(model['costHistory'])
+    assert '3.01 GBP' in str(model['tabs'][-1])
+
+
+@pytest.mark.parametrize('mutate', [
+    lambda s, h: s['overview']['data'].pop('currency'),
+    lambda s, h: s['overview']['data'].__setitem__('total_usd', 3),
+    lambda s, h: h['overview']['data'][0].__setitem__('currency', 'USD'),
+    lambda s, h: h['explorer']['data'][0].pop('currency'),
+])
+def test_gbp_rejects_missing_mixed_or_usd_fields(mutate):
+    sources, history = gbp_fixture()
+    mutate(sources, history)
+    with pytest.raises(ValueError, match='currency|USD|cost_usd'):
+        build(sources, cost_history=history, currency='GBP')
+
+
+def test_gbp_explorer_rows_are_native():
+    sources, history = gbp_fixture()
+    rows = dashboard.build_explorer_rows(history['explorer']['data'], currency='GBP')
+    assert all('cost_amount' in row and 'cost_usd' not in row and row['currency'] == 'GBP' for row in rows)
+
+
+def test_gbp_cost_sections_and_briefing_are_not_ready():
+    sources, _ = gbp_fixture()
+    sources['allocation'] = envelope({'groups': [], 'tag_inventory': [], 'recommended_coverage': [],
+                                       'untagged_resources': [], 'allocated_usd': 7, 'unallocated_usd': 0,
+                                       'dimension': 'team'})
+    model = build(sources, currency='GBP', briefing={'findings': []})
+    assert tab(model, 'allocation')['status'] == 'unsupported'
+    assert 'GBP' in tab(model, 'allocation')['reason']
+    assert tab(model, 'briefing')['status'] == 'unsupported'
+    assert 'currency' in tab(model, 'briefing')['reason'].lower()
+
+
+def test_gbp_sliced_coverage_never_uses_usd_key():
+    prepared = {'currency': 'GBP', 'metric': 'PreTaxCost', 'included_rows': [
+        {'date': WINDOW[1], 'cost': 2, 'currency': 'GBP', 'queryScope': SCOPE}],
+        'excluded_rows': [], 'unattributed_rows': [],
+        'scope_coverage': [{'scope': SCOPE, 'cost_amount': 2, 'currency': 'GBP'}]}
+    sliced = dashboard.slice_daily_cost_query(prepared, WINDOW)
+    assert sliced['scope_coverage'][0]['cost_amount'] == 2
+    assert 'cost_usd' not in sliced['scope_coverage'][0]
+
+
+def test_gbp_export_columns_and_history_script_identify_currency():
+    sources, history = gbp_fixture()
+    html = renderer.render_report(build(sources, cost_history=history, currency='GBP'))
+    assert 'data-currency="GBP"' in html
+    assert '&quot;Cost (GBP)&quot;' in html
+    assert '£' in html
+    assert 'text.replace(/[£,]/g' in html
+    assert "? '£' : '$'" not in html
+    assert 'cost magnitude in GBP cents' in html
+    assert 'cost magnitude in USD cents' not in html
+
+
+@pytest.mark.parametrize('which', ['overview', 'explorer'])
+def test_gbp_rejects_missing_history_envelope_currency_even_if_no_rows(which):
+    sources, history = gbp_fixture()
+    history[which]['data'] = []
+    history[which].pop('currency', None)
+    with pytest.raises(ValueError, match='currency'):
+        build(sources, cost_history=history, currency='GBP')
+
+
+def test_gbp_rejects_missing_explorer_source_currency_on_empty_rows():
+    sources, _ = gbp_fixture()
+    sources['explorer']['data'] = []
+    sources['explorer'].pop('currency', None)
+    with pytest.raises(ValueError, match='currency'):
+        build(sources, currency='GBP')
+
+
+def test_gbp_explorer_aggregation_rejects_mislabelled_usd_cost():
+    sources, history = gbp_fixture()
+    history['explorer']['data'][0]['cost_usd'] = 7
+    with pytest.raises(ValueError, match='cost_usd'):
+        dashboard.build_explorer_rows(history['explorer']['data'], currency='GBP')
+
+
+def test_gbp_overview_embedded_scope_coverage_is_native():
+    sources, _ = gbp_fixture()
+    sources['overview']['data']['scope_coverage'] = [
+        {'scope': SCOPE, 'included': 3, 'excluded': 0, 'unattributed': 0,
+         'cost_amount': Decimal('3.006'), 'currency': 'GBP'}]
+    model = build(sources, currency='GBP')
+    section = next(row for row in tab(model, 'overview')['sections']
+                   if row['title'] == 'Scope coverage')
+    assert section['rows'][0][5] == '3.01 GBP'
+
+
+@pytest.mark.parametrize('bad_currency', [None, 'USD'])
+def test_gbp_slice_rejects_unverified_coverage_currency(bad_currency):
+    prepared = {'currency': 'GBP', 'included_rows': [], 'excluded_rows': [],
+                'unattributed_rows': [], 'partial': False, 'warnings': [],
+                'scope_coverage': [{'scope': SCOPE, 'cost_amount': 7,
+                                    **({'currency': bad_currency} if bad_currency else {})}]}
+    with pytest.raises(ValueError, match='currency'):
+        dashboard.slice_daily_cost_query(prepared, WINDOW)
+
+
+def test_gbp_slice_preserves_verified_coverage_currency():
+    prepared = {'currency': 'GBP', 'included_rows': [], 'excluded_rows': [],
+                'unattributed_rows': [], 'partial': False, 'warnings': [],
+                'scope_coverage': [{'scope': SCOPE, 'currency': 'GBP', 'cost_amount': 7}]}
+    assert dashboard.slice_daily_cost_query(prepared, WINDOW)['scope_coverage'][0]['currency'] == 'GBP'
+
+
+@pytest.mark.parametrize('bad_currency', [None, 'USD'])
+@pytest.mark.parametrize('embedded', [False, True])
+def test_gbp_dashboard_rejects_unverified_coverage_currency(bad_currency, embedded):
+    sources, _ = gbp_fixture()
+    coverage = [{'scope': SCOPE, 'cost_amount': 7,
+                 **({'currency': bad_currency} if bad_currency else {})}]
+    if embedded:
+        sources['overview']['data']['scope_coverage'] = coverage
+        with pytest.raises(ValueError, match='currency'):
+            build(sources, currency='GBP')
+    else:
+        with pytest.raises(ValueError, match='currency'):
+            build(sources, scope_coverage=coverage, currency='GBP')
+
+
+@pytest.mark.parametrize('bad_currency', [None, 'USD'])
+def test_gbp_direct_coverage_adapter_rejects_unverified_currency(bad_currency):
+    row = {'scope': SCOPE, 'cost_amount': 7}
+    if bad_currency:
+        row['currency'] = bad_currency
+    with pytest.raises(ValueError, match='currency'):
+        dashboard._models._scope_coverage_section([row], currency='GBP')
