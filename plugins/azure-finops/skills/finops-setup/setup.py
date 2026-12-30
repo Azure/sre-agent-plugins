@@ -144,6 +144,12 @@ def optional_repo(value):
     return value
 
 
+def validated_currency(value):
+    if value not in ("USD", "GBP"):
+        raise SetupError("cost currency must be USD or GBP")
+    return value
+
+
 # --------------------------------------------------------------------------- scopes
 def _segment(value):
     if not value or value != value.strip() or any(ord(c) < 32 or c in "\\?#'\"`$ " for c in value):
@@ -507,7 +513,7 @@ while IFS= read -r scope; do
 done <<< "$COST_SCOPES"
 
 echo
-echo "Done. Role assignments can take up to ~5 minutes to apply."
+ echo "Done. Role assignments can take up to ~5 minutes to apply."
 echo "Return to the SRE Agent chat and reply: done"
 """
 
@@ -736,6 +742,7 @@ def _setup_state(prompt):
         dashboard_policy(policy["mode"], policy["scopes"])
         optional_email(settings["alertEmail"])
         optional_repo(settings["githubRepo"])
+        validated_currency(settings.get("costCurrency", "USD"))
         configured = settings["configuredTasks"]
         schedules = settings["schedules"]
         if (not isinstance(configured, list) or not configured
@@ -791,6 +798,7 @@ def _legacy_settings(current, policy):
         "dashboardPolicy": policy,
         "alertEmail": email,
         "githubRepo": repo,
+        "costCurrency": "USD",
         "configuredTasks": tasks,
         "schedules": {task["id"]: next(item["cron"] for item in current
                                       if item["name"] == task["defaultName"])
@@ -801,7 +809,7 @@ def _legacy_settings(current, policy):
 
 
 def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_overrides=None,
-              scope_mode=None, dashboard_scopes=None, mark_applied=False):
+              scope_mode=None, dashboard_scopes=None, mark_applied=False, cost_currency=None):
     agent_id = agent_resource_id(agent_id)
     tasks, retired = _load_manifest()
     ids = [t["id"] for t in tasks]
@@ -857,8 +865,45 @@ def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_ov
             email = settings["alertEmail"]
         if repo is None:
             repo = settings["githubRepo"]
+    if cost_currency is None:
+        cost_currency = settings.get("costCurrency", "USD") if settings else "USD"
+    cost_currency = validated_currency(cost_currency)
     email, repo = optional_email(email), optional_repo(repo)
     values = _values(agent_id, email, repo)
+    values["COST_CURRENCY"] = cost_currency
+    values["DETECTOR_CURRENCY"] = "currency='GBP'" if cost_currency == "GBP" else "currency='USD'"
+    values["BRIEFING_MONTHLY_FIELD"] = (
+        "a native GBP amount only when the GBP briefing contract supports it; otherwise mark "
+        "tag_gaps unavailable" if cost_currency == "GBP" else "monthly_usd"
+    )
+    values["BRIEFING_AGENT_FIELDS"] = (
+        "a native GBP period amount only when supported; otherwise mark agent_cost unavailable"
+        if cost_currency == "GBP" else '{"period_usd", "window", "source", "runs"}'
+    )
+    values["COST_FALLBACK"] = (
+        "If native GBP cost retrieval fails, mark the affected shape unavailable; do not use a "
+        "USD-only UsageDetails fallback or convert/relabel its amounts. Retain successful GBP "
+        "slices and disclose incomplete coverage."
+        if cost_currency == "GBP" else
+        "If the connector is unavailable, or `*_query_costs` still fails with a server error "
+        "(HTTP 5xx or \"An unexpected error occurred\") after two retries with identical "
+        "arguments, switch all remaining cost pulls to the disclosed UsageDetails fallback in "
+        "finops-managed-scope section 5 (ARM MCP `*_get_resource` with `startDate`/`endDate` "
+        "query parameters; never `az rest` or a `$filter` on dates). Keep results that already "
+        "succeeded, add the fallback warning with the correlation ID, fully paginate and filter "
+        "to the same exact scope, and normalize daily dates, USD cost and the dimensions above "
+        "before building each shape."
+    )
+    values["CURRENCY_CONTRACT"] = (
+        "Use native GBP PreTaxCost only. Require exactly one GBP currency across every included "
+        "cost row and coverage result; reject missing, mixed, or USD results rather than convert, "
+        "relabel, or fall back to USD. USD-only analyzers that cannot consume native GBP are "
+        "explicitly unavailable, with a reason and next action; never feed GBP amounts into "
+        "*_usd fields or USD-only models. Keep all 18 sections visible, including unavailable tabs."
+        if cost_currency == "GBP" else
+        "Use USD PreTaxCostUSD as the default cost basis; validate a single USD currency and "
+        "never relabel or combine currencies."
+    )
 
     if only is None and settings:
         only = settings["configuredTasks"]
@@ -895,6 +940,7 @@ def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_ov
             "dashboardPolicy": policy,
             "alertEmail": email,
             "githubRepo": repo,
+            "costCurrency": cost_currency,
             "configuredTasks": selected_task_ids if only is not None and not settings else
                                settings["configuredTasks"] if settings else selected_task_ids,
             "schedules": {key: value for key, value in schedules.items()
@@ -935,7 +981,7 @@ def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_ov
             "action": action,
             "existingTaskId": match["id"] if match else "",
             "taskName": task["defaultName"],
-            "description": task["description"],
+            "description": task["description"] + (" (native GBP PreTaxCost)" if cost_currency == "GBP" else ""),
             "cronExpression": cron,
             "agentPrompt": prompt,
             "liveReport": task.get("defaultReportName", ""),
@@ -946,7 +992,7 @@ def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_ov
         for r in retired for c in current if c["name"] == r["defaultName"]
     ]
     return {"agentResourceId": agent_id, "alertEmail": email, "githubRepo": repo,
-            "dashboardPolicy": policy,
+            "dashboardPolicy": policy, "costCurrency": cost_currency,
             "pluginVersion": plugin_version,
             "pluginRevision": plugin_revision,
             "updateRequired": bool(dashboard_task and not mark_applied and (
@@ -957,7 +1003,6 @@ def task_plan(agent_id, email=None, repo=None, existing=None, only=None, cron_ov
                     if key in settings["configuredTasks"]))),
             "setupState": config,
             "tasks": plan, "retire": retire}
-
 
 # --------------------------------------------------------------------------- cli
 def _load_json(path):
@@ -1011,6 +1056,8 @@ def main(argv=None):
     p.add_argument("--cron", action="append", default=[], metavar="ID=EXPR")
     p.add_argument("--scope-mode", choices=("managed", "everything", "subscriptions"))
     p.add_argument("--dashboard-scope", action="append", default=[])
+    p.add_argument("--cost-currency", choices=("USD", "GBP"),
+                   help="native cost currency; omit to preserve saved choice (USD for new setups)")
     p.add_argument("--mark-applied", action="store_true",
                    help="record the current plugin revision after the dashboard was saved")
 
@@ -1043,7 +1090,7 @@ def main(argv=None):
                 overrides[key.strip()] = expr.strip()
             out = task_plan(args.agent_resource_id, args.alert_email, args.github_repo,
                             existing, args.only.split(",") if args.only else None, overrides,
-                            args.scope_mode, args.dashboard_scope, args.mark_applied)
+                            args.scope_mode, args.dashboard_scope, args.mark_applied, args.cost_currency)
         print(json.dumps(out, ensure_ascii=False, indent=2))
     except SetupError as exc:
         print(f"finops-setup: {exc}", file=sys.stderr)
