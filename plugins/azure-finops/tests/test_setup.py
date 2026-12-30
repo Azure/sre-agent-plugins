@@ -658,3 +658,97 @@ def test_selected_subscriptions_cli_round_trip(tmp_path, capsys):
     plan = json.loads(capsys.readouterr().out)
     assert discovery["dashboardPolicy"] == plan["dashboardPolicy"]
     assert setup.main(["discover", "--agent-json", str(agent_path), "--identity-info", "MSI", *args]) == 2
+
+
+def test_gbp_task_plan_prompts_and_saved_settings():
+    plan = setup.task_plan(AGENT, cost_currency="GBP", scope_mode="everything",
+                           dashboard_scopes=[ROOT_MG], email="finops@contoso.com",
+                           repo="contoso/infra", cron_overrides={"dashboard-report": "0 9 * * *"})
+    assert plan["costCurrency"] == plan["setupState"]["settings"]["costCurrency"] == "GBP"
+    anomaly, dashboard = plan["tasks"]
+    assert "currency='GBP'" in dashboard["agentPrompt"]
+    assert "plan_cost_queries" in dashboard["agentPrompt"]
+    assert "prepare_cost_query" in dashboard["agentPrompt"]
+    assert "18 sections" in dashboard["agentPrompt"]
+    assert "GBP" in anomaly["description"] and "GBP" in anomaly["agentPrompt"]
+    assert "detect.py" in anomaly["agentPrompt"]
+    existing = [{"id": str(i), "name": t["taskName"], "cronExpression": t["cronExpression"],
+                 "agentPrompt": t["agentPrompt"]} for i, t in enumerate(plan["tasks"])]
+    repeat = setup.task_plan(AGENT, existing=existing)
+    assert repeat["costCurrency"] == "GBP"
+    assert repeat["dashboardPolicy"] == plan["dashboardPolicy"]
+    assert repeat["alertEmail"] == plan["alertEmail"]
+    assert repeat["githubRepo"] == plan["githubRepo"]
+    assert repeat["tasks"][1]["cronExpression"] == "0 9 * * *"
+    assert all(t["action"] == "unchanged" for t in repeat["tasks"])
+    assert setup.task_plan(AGENT, existing=existing, mark_applied=True)["costCurrency"] == "GBP"
+    assert setup.task_plan(AGENT, existing=existing, cost_currency="USD")["costCurrency"] == "USD"
+
+
+def test_gbp_explicitly_updates_usd_setup_and_rejects_unknown_currency():
+    first = setup.task_plan(AGENT)
+    assert first["setupState"]["settings"]["costCurrency"] == "USD"
+    existing = [{"id": str(i), "name": t["taskName"], "cronExpression": t["cronExpression"],
+                 "agentPrompt": t["agentPrompt"]} for i, t in enumerate(first["tasks"])]
+    changed = setup.task_plan(AGENT, existing=existing, cost_currency="GBP")
+    assert changed["costCurrency"] == "GBP"
+    assert all(t["action"] == "update" for t in changed["tasks"])
+    dashboard = changed["tasks"][1]["agentPrompt"]
+    assert "currency='GBP'" in dashboard
+    assert "currency='GBP'" in changed["tasks"][0]["agentPrompt"]
+    assert "USD-only UsageDetails fallback" in dashboard
+    assert "USD-only analyzers" in dashboard
+    with pytest.raises(setup.SetupError, match="currency"):
+        setup.task_plan(AGENT, cost_currency="EUR")
+    tampered = json.loads(next(line.removeprefix(setup._STATE_PREFIX)
+                              for line in existing[1]["agentPrompt"].splitlines()
+                              if line.startswith(setup._STATE_PREFIX)))
+    tampered["settings"].pop("costCurrency")
+    existing[1]["agentPrompt"] = "\n".join(
+        line for line in existing[1]["agentPrompt"].splitlines()
+        if not line.startswith(setup._STATE_PREFIX)) + "\n" + setup._STATE_PREFIX + json.dumps(tampered)
+    assert setup.task_plan(AGENT, existing=existing)["costCurrency"] == "USD"
+    tampered["settings"]["costCurrency"] = "EUR"
+    existing[1]["agentPrompt"] = existing[1]["agentPrompt"].rsplit(setup._STATE_PREFIX, 1)[0] + setup._STATE_PREFIX + json.dumps(tampered)
+    with pytest.raises(setup.SetupError, match="malformed"):
+        setup.task_plan(AGENT, existing=existing)
+
+
+def test_gbp_cli_task_plan(capsys):
+    assert setup.main(["task-plan", "--agent-resource-id", AGENT,
+                       "--cost-currency", "GBP"]) == 0
+    assert json.loads(capsys.readouterr().out)["costCurrency"] == "GBP"
+
+
+def test_gbp_setup_probe_requires_native_currency_on_every_effective_scope():
+    skill = (SETUP_DIR / "SKILL.md").read_text()
+    probe = skill.split("## Step 3: Check the cost connector", 1)[1].split("## Step 4:", 1)[0]
+    normalized = " ".join(probe.split())
+    assert "GBP" in probe and "PreTaxCost" in probe and "Currency" in probe
+    assert "every resolved effective" in normalized
+    assert "exactly one GBP" in normalized
+    assert "USD-only UsageDetails fallback cannot count as GBP cost access" in normalized
+    assert "no immediate build" in normalized and "no success claim" in normalized
+    for failure in ("missing", "rejected", "server error", "unavailable"):
+        assert failure in normalized.lower()
+
+
+def test_usd_setup_probe_retains_usagedetails_fallback():
+    skill = (SETUP_DIR / "SKILL.md").read_text()
+    probe = skill.split("## Step 3: Check the cost connector", 1)[1].split("## Step 4:", 1)[0]
+    assert "USD" in probe and "UsageDetails fallback" in probe
+    assert "retry twice" in probe
+    assert setup.task_plan(AGENT)["costCurrency"] == "USD"
+
+
+def test_gbp_dashboard_prompt_requires_exact_currency_copy_on_both_envelope_windows():
+    plan = setup.task_plan(AGENT, cost_currency="GBP", scope_mode="everything",
+                           dashboard_scopes=[ROOT_MG])
+    prompt = next(t["agentPrompt"] for t in plan["tasks"] if t["id"] == "dashboard-report")
+    step7 = prompt.split("7. Build source envelopes", 1)[1].split("7b.", 1)[0]
+    step8 = prompt.split("8. If both 90-day queries", 1)[1].split("9. SaveReport", 1)[0]
+    for step in (step7, step8):
+        assert "currency='GBP'" in step
+        assert "copy" in step.lower() and "prepared" in step.lower()
+    assert "30-day" in step7 and "90-day" in step8
+    assert "history envelope" in step8
