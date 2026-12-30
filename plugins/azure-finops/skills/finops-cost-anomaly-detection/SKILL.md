@@ -75,6 +75,9 @@ tags, so the default dimensions (`meterCategory`, `resourceGroup`, `resourceId`)
 reports `partial`, label every downstream total **"partial — cost pull incomplete, spend
 understated"**.
 
+For GBP mode the prepared rows must contain native `cost` and `currency="GBP"` on each row.
+The USD `costInUSD` fallback projection below cannot be used for GBP detection.
+
 **Fallback (only when `finops-managed-scope` section 4 requires it):** use the Consumption
 UsageDetails contract in `finops-managed-scope` section 5 over the same window with this
 projection, then call `prepare_usage_details(...)` and use its `included_rows`:
@@ -97,15 +100,27 @@ read_skill_file(skill_name="finops-cost-anomaly-detection", file_path="detect.py
 
 ```python
 from detect import anomaly_history_coverage, detect_anomalies
-anomalies = detect_anomalies(line_items)   # returns list ranked by impact_usd desc
+anomalies = detect_anomalies(line_items)  # default USD: ranked by impact_usd
+# Explicit native GBP, only after obtaining native cost and currency=GBP on EVERY row:
+# anomalies = detect_anomalies(gbp_line_items, currency="GBP", min_delta_amount=5.0)
 history = anomaly_history_coverage(line_items)
 ```
+
+`currency="USD"` (default) retains the legacy USD cost inputs, `*_usd` fields, and ranking.
+For `currency="GBP"`, request native `cost` (not a USD conversion), preserve each row's
+`currency` as `GBP`, and call the detector with `currency="GBP"`. It rejects missing, mixed,
+or non-GBP row currencies rather than combining them. Do not relabel USD cost as GBP. GBP
+findings include `currency="GBP"`, `current_amount`, `baseline_mean_amount`,
+`baseline_std_amount`, `dod_delta_amount`, `wow_delta_amount`, and `impact_amount`;
+there are no `*_usd` fields. Rank by `impact_amount` in GBP mode. Only report native GBP
+when the query/preparation layer has actually supplied currency-qualified GBP rows.
 
 `detect_anomalies` handles all detection rules — do **not** re-implement them in the prompt:
 
 - Per-dimension trailing baseline (`meterCategory`, `resourceGroup`, `resourceId`); a spike fires
   when today exceeds `mean + k*std` **or** is ≥ `wow_ratio`× the same day last week, and only when
-  the absolute change clears `min_delta_usd` (defaults `k=3`, `wow_ratio=1.5`, `min_delta_usd=$5`).
+  the absolute change clears the selected currency's floor (defaults `k=3`, `wow_ratio=1.5`,
+  and 5 units of the selected currency).
 - Missing baseline days are excluded, not treated as zero. A dimension with no observed history
   has insufficient evidence for a comparison; do not claim no anomalies means it was checked.
   Observed zero-cost history may produce a `new_spend` finding.
@@ -118,10 +133,12 @@ history = anomaly_history_coverage(line_items)
   Broader and narrower findings with different underlying rows can still overlap; do not sum them.
 - Billing lag: pass `assume_last_partial=True` (default) so the partial newest day is excluded and
   the last **complete** day is analysed. Never flag the partial trailing day.
-- Results are ranked by **absolute dollar impact**, not percentage.
+- Results are ranked by **absolute monetary impact in the selected currency**, not percentage.
 
-Tune via keyword args (`baseline_days`, `k`, `min_delta_usd`, `wow_ratio`) — daily watchers use
-tighter settings than weekly ones.
+Tune via keyword args (`baseline_days`, `k`, `wow_ratio`, `min_delta_amount`). The default
+absolute floor is 5 units of the selected currency (USD $5 or GBP £5). `min_delta_usd`
+remains accepted for existing USD callers only; do not pass it with `min_delta_amount`, or
+in GBP mode. Daily watchers can use tighter thresholds than weekly ones.
 
 ### Step 3 — Correlate each spike to a probable cause
 
@@ -141,8 +158,10 @@ found near this spike") rather than inventing a cause.
 
 ### Step 4 — Report
 
-Emit a ranked list; each row: `{value, current_usd, dod_delta_usd, dod_delta_pct, wow_delta_usd,
-date, kind, candidate cause(s) with links}`, plus a one-line executive summary. In scheduled mode,
+Emit a ranked list; in default USD mode each row includes `{value, current_usd, dod_delta_usd,
+dod_delta_pct, wow_delta_usd, date, kind, candidate cause(s) with links}`. In GBP mode use
+`currency`, `current_amount`, `dod_delta_amount`, `wow_delta_amount`, `impact_amount` and label
+values GBP (£), never USD. Include a one-line executive summary. In scheduled mode,
 **report only when `detect_anomalies` returns a non-empty list**; otherwise emit a short "no
 anomalies detected in the available history" line, and disclose any missing history.
 
