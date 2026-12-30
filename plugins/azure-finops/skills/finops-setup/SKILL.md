@@ -213,12 +213,27 @@ correlation unless supplied. Never ask for secrets.
 
 ## Step 3: Check the cost connector
 
-Look for `*_query_costs`. If missing, disclose the UsageDetails fallback rather than stopping setup.
-After scope and roles are confirmed, probe a small seven-day query on the first resolved effective
-subscription/RG. For Selected subscriptions, probe **every** confirmed subscription independently,
-and verify the agent's cost-read assignments on every selected scope as well. If the connector
-is missing, verify the disclosed UsageDetails fallback on every selection under the agent identity.
-Missing, denied or incomplete access on any selection leaves setup pending: no immediate build,
+Determine the saved or explicitly selected cost currency before probing; an omitted currency
+preserves the existing choice (USD for a new or legacy setup). After scope and roles are confirmed,
+resolve the effective subscription/RG scopes (including fresh descendants for Everything). Verify
+agent cost-read assignments and probe **every resolved effective** cost scope independently; a
+first-scope sample cannot establish coverage of the others.
+
+**GBP:** require `*_query_costs` on every resolved effective scope. Probe a small seven-day native
+`PreTaxCost` query on each scope and inspect its returned `Currency` and cost rows (including the
+currency in any coverage result). Require exactly one GBP currency, with no missing, mixed or USD
+currency; an empty response without verifiable GBP currency is not proof of access. If the connector
+is missing, its token is rejected, access is denied, the probe returns a server error after retry
+twice, or native GBP is unavailable on any scope, leave setup pending: no immediate build, no success
+claim, and no silently reduced scope. Disclose the affected scopes and error/correlation ID where
+available; configure or repair the connector and retry the native probes. The USD-only UsageDetails
+fallback cannot count as GBP cost access, even when it succeeds under the agent identity. Never
+switch GBP setup to the USD fallback, convert or relabel its amounts.
+
+**USD:** look for `*_query_costs`. If missing, disclose the UsageDetails fallback rather than
+stopping setup. Probe a small seven-day query on every resolved effective scope. If the connector
+is missing, verify the disclosed UsageDetails fallback on every scope under the agent identity.
+Missing, denied or incomplete access on any scope leaves setup pending: no immediate build,
 no success claim and no silently reduced selection. Authentication errors mean the connector's
 token is rejected (wrong authentication type or token scope); authorization errors mean the
 connector identity lacks cost access. HTTP 5xx / "An unexpected error occurred" responses are
@@ -246,10 +261,14 @@ subscriptions; changing the list requires explicit setup confirmation.
    `tmp/finops-setup/existing.json`.
 2. Run `python3 $SKILL_DIR/setup.py task-plan --agent-resource-id <AGENT_RESOURCE_ID>
    --existing tmp/finops-setup/existing.json <selected scope flags>
-   [--alert-email <e>] [--github-repo <owner/repo>] > tmp/finops-setup/plan.json`.
+   [--alert-email <e>] [--github-repo <owner/repo>] [--cost-currency GBP]
+   > tmp/finops-setup/plan.json`.
    The plan embeds a versioned setup record and installed-plugin fingerprint in the dashboard task
-   prompt. Omitted email, repository and schedule values are preserved from the existing setup;
-   pass an explicit empty email or repository only when the user asks to turn that option off.
+   prompt. Omitted email, repository, currency and schedule values are preserved from the existing
+   setup (USD on legacy/new setups). Pass `--cost-currency GBP` only on the user's explicit GBP
+   choice, including when changing an existing USD setup. Do not infer currency from locale, tenant,
+   billing account or scope. Pass an explicit empty email or repository only when the user asks to
+   turn that option off.
 3. Copy each task's strings exactly; never paraphrase `agentPrompt`.
    Create via CreateScheduledMonitoringTask with `useCurrentThread=false`, then
    UpdateScheduledTask with `agentMode="review", threadGrouping="new"`.
@@ -283,7 +302,10 @@ After a successful save, refresh `existing.json`, rerun `task-plan` with `--mark
 update the dashboard task with its exact returned prompt. This records the plugin revision only
 after the report is verified. Do not mark the revision applied when the report save fails.
 This is a scheduled static snapshot with local tab/search/print interactions, not browser-time Azure
-access or real-time billing.
+access or real-time billing. In GBP mode verify native PreTaxCost and exactly one GBP currency in
+all included results; never relabel USD or fall back to USD. Keep all 18 tabs, explicitly marking
+USD-only analyzers unavailable rather than feeding them GBP amounts. If the renderer cannot safely
+save GBP without USD labeling, leave the build pending and disclose the incompatible contract.
 
 ## Step 6: Summary
 
@@ -306,6 +328,10 @@ client-side filters restrict access: every report viewer can inspect the whole s
   missing/malformed, stop and ask the mandatory scope question again. Email is sent by the anomaly
   task, not duplicated by the dashboard.
 - Schedule: use `--cron dashboard-report="<five-field cron>"` (or `cost-anomaly`).
+- Currency: an explicit request for native GBP uses `--cost-currency GBP` on task-plan, even for an
+  existing setup; omit it on later updates to preserve the saved choice. Re-run step 5 and verify
+  the rebuilt report before marking the revision applied. Never change dashboard scope just to
+  change currency.
 - Read-only subagent: use `subagent-yaml --agent-resource-id <id>` with the documented optional
   `--python-tool` and `--arm-mcp-connection`. Save for download; the user adds it in Agent Canvas.
   Its standalone requests remain managed-only; it is not the Everything or Selected subscriptions dashboard task runner.
