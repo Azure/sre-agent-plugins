@@ -198,7 +198,7 @@ def _sustainability(data):
     )]}
 
 
-def _extra(tab_id, data):
+def _extra(tab_id, data, currency="USD"):
     if tab_id == "allocation":
         return _allocation(data)
     if tab_id == "commitments":
@@ -243,6 +243,17 @@ def _extra(tab_id, data):
            "targets and external benchmarks require an explicit source. No automatic remediation."),
     }
     title, fields, description = definitions[tab_id]
+    if tab_id == "explorer" and currency == "GBP":
+        fields = fields[:-1] + (("cost_amount", "Cost", "money"),)
+        description = description.replace("USD", "GBP")
+        rows = []
+        for row in _rows(data):
+            if row.get("currency") != "GBP" or "cost_usd" in row:
+                raise ValueError("explorer currency GBP requires cost_amount, not cost_usd")
+            rows.append([_text(row, key) if kind == "text" else _models._money(_number(row, key), currency)
+                         for key, _, kind in fields])
+        rows.sort(key=lambda row: tuple((str(cell).casefold(), str(cell)) for cell in row))
+        return {"sections": [_section(title, [f"Cost ({currency})" if label == "Cost" else label for _, label, _ in fields], rows, description)]}
     return {"sections": [_table(title, data, fields, description)]}
 
 
@@ -272,15 +283,19 @@ def _explorer_key(row):
                  for index, value in enumerate(values))
 
 
-def build_explorer_rows(included_rows):
+def build_explorer_rows(included_rows, currency="USD"):
     """Aggregate already validated resource-cost rows; never discard unknown charges."""
+    if currency not in ("USD", "GBP"):
+        raise ValueError("unsupported currency")
     totals, display = {}, {}
     for row in _rows(included_rows):
+        if currency == "GBP" and (row.get("currency") != "GBP" or "cost_usd" in row):
+            raise ValueError("explorer row currency must be GBP and cost_usd is unsupported")
         key = _explorer_key(row)
         display.setdefault(key, _explorer_fields(row))
         totals[key] = totals.get(key, Decimal(0)) + _number(row, "cost")
     return [
-        dict(zip(_EXPLORER_FIELDS, display[key]), cost_usd=totals[key])
+        dict(zip(_EXPLORER_FIELDS, display[key]), **({"cost_usd": totals[key]} if currency == "USD" else {"cost_amount": totals[key], "currency": currency}))
         for key in sorted(totals, key=lambda key: tuple((value.casefold(), value) for value in key))
     ]
 
@@ -335,7 +350,17 @@ def slice_daily_cost_query(prepared, window):
         and all(_models._text(row.get("queryScope"), "queryScope").casefold() in coverage_scopes
                 for bucket in buckets for row in result[f"{bucket}_rows"])
     )
-    tallies = {scope: {"included": 0, "excluded": 0, "unattributed": 0, "cost_usd": Decimal(0)}
+    currency = prepared.get("currency", "USD")
+    if currency not in ("USD", "GBP"):
+        raise ValueError("unsupported currency")
+    cost_field = "cost_amount" if currency == "GBP" else "cost_usd"
+    if currency == "GBP":
+        for row in original_coverage:
+            if row.get("currency") != "GBP":
+                raise ValueError("GBP scope coverage currency must be GBP")
+            if "cost_usd" in row or "costUsd" in row:
+                raise ValueError("GBP coverage cannot contain cost_usd")
+    tallies = {scope: {"included": 0, "excluded": 0, "unattributed": 0, cost_field: Decimal(0)}
                for scope in coverage_scopes}
     if complete_attribution:
         for bucket in buckets:
@@ -343,7 +368,7 @@ def slice_daily_cost_query(prepared, window):
                 scope = _models._text(row.get("queryScope"), "queryScope").casefold()
                 tallies[scope][bucket] += 1
                 if bucket == "included":
-                    tallies[scope]["cost_usd"] += _number(row, "cost")
+                    tallies[scope][cost_field] += _number(row, "cost")
     coverage = []
     for item in original_coverage:
         entry = dict(item)
@@ -353,7 +378,7 @@ def slice_daily_cost_query(prepared, window):
             entry.update(tallies[scope])
             note = "Default-period query coverage."
         else:
-            for field in ("included", "excluded", "unattributed", "cost_usd"):
+            for field in ("included", "excluded", "unattributed", cost_field):
                 entry[field] = None
             note = "Default-period counts and cost unavailable for this source."
         entry["detail"] = f"{previous_detail} {note}".strip()
@@ -362,7 +387,7 @@ def slice_daily_cost_query(prepared, window):
     return result
 
 
-def _history(source_history, sources, scopes, default_window):
+def _history(source_history, sources, scopes, default_window, currency="USD"):
     """Validate and compact the two independently scoped daily cost query shapes."""
     history = _models._object(source_history, "cost_history")
     default_start, default_end = _window(default_window, "window")
@@ -382,6 +407,8 @@ def _history(source_history, sources, scopes, default_window):
     for key in ("overview", "explorer"):
         source = _models._object(sources.get(key), f"sources.{key}")
         item = _models._object(history.get(key), f"cost_history.{key}")
+        if currency == "GBP" and (source.get("currency") != currency or item.get("currency") != currency):
+            raise ValueError(f"cost_history.{key} currency must be GBP")
         if source.get("status") not in {"ready", "partial"} or item.get("status") != source.get("status"):
             raise ValueError(f"cost_history.{key} status must match the dashboard source")
         if source.get("window") != list(default_window):
@@ -398,6 +425,8 @@ def _history(source_history, sources, scopes, default_window):
             raise ValueError(f"cost_history.{key} data must be an array")
         rows = _rows(item["data"])
         for row in rows:
+            if currency == "GBP" and (row.get("currency") != currency or "cost_usd" in row):
+                raise ValueError(f"cost_history.{key} row currency must be GBP without cost_usd")
             day = _day(row.get("date"), f"cost_history.{key} date")
             if not start <= day <= end:
                 raise ValueError(f"cost_history.{key} contains a date outside its window")
@@ -427,9 +456,10 @@ def _history(source_history, sources, scopes, default_window):
     overview_total = sum((amount for (day, _, _), amount in overview.items()
                           if day >= default_offset), Decimal(0))
     overview_data = _models._object(sources["overview"].get("data"), "overview.data")
-    expected_total = _models._decimal(_models._field(overview_data, "total_usd", "totalUsd"),
-                                      "overview.total_usd")
-    if _models._money(overview_total) != _models._money(expected_total):
+    amount_key = "cost_amount" if currency == "GBP" else "cost_usd"
+    total_key = "total_amount" if currency == "GBP" else "total_usd"
+    expected_total = _models._decimal(overview_data.get(total_key) if currency == "GBP" else _models._field(overview_data, "total_usd", "totalUsd"), total_key)
+    if _models._money(overview_total, currency) != _models._money(expected_total, currency):
         raise ValueError("cost_history overview does not match the default dashboard window")
     daily_totals, service_totals, group_totals = {}, {}, {}
     for (day, service, group), amount in overview.items():
@@ -449,27 +479,27 @@ def _history(source_history, sources, scopes, default_window):
     expected_groups = _models._objects(
         _models._field(overview_data, "by_resource_group", "top_resource_groups", default=[]),
         "overview.by_resource_group")
-    actual_daily = sorted((day, _models._money(value)) for day, value in daily_totals.items())
+    actual_daily = sorted((day, _models._money(value, currency)) for day, value in daily_totals.items())
     supplied_daily = sorted(
         ((_day(_models._field(row, "date", "label"), "overview date") - start).days,
-         _models._money(_models._decimal(_models._field(row, "cost_usd", "costUsd", "cost"), "daily cost")))
+         _models._money(_models._decimal(row[amount_key] if currency == "GBP" else _models._field(row, "cost_usd", "costUsd", "cost"), "daily cost"), currency))
         for row in expected_daily
     )
-    actual_services = [(key, _models._money(value)) for key, value in ranked(service_totals.items())]
+    actual_services = [(key, _models._money(value, currency)) for key, value in ranked(service_totals.items())]
     supplied_services = ranked(
         (_models._text(_models._field(row, "service", "name"), "service"),
-         _models._decimal(_models._field(row, "cost_usd", "costUsd", "cost"), "service cost"))
+         _models._decimal(row[amount_key] if currency == "GBP" else _models._field(row, "cost_usd", "costUsd", "cost"), "service cost"))
         for row in expected_services
     )
-    supplied_services = [(key, _models._money(value)) for key, value in supplied_services]
-    actual_groups = [(key, _models._money(value)) for key, value in ranked(group_totals.items())]
+    supplied_services = [(key, _models._money(value, currency)) for key, value in supplied_services]
+    actual_groups = [(key, _models._money(value, currency)) for key, value in ranked(group_totals.items())]
     supplied_groups = ranked(
         ((_models._text(_models._field(row, "resource_group", "resourceGroup", "name"),
                         "resource group") or "(unattributed)").casefold(),
-         _models._decimal(_models._field(row, "cost_usd", "costUsd", "cost"), "group cost"))
+         _models._decimal(row[amount_key] if currency == "GBP" else _models._field(row, "cost_usd", "costUsd", "cost"), "group cost"))
         for row in expected_groups
     )
-    supplied_groups = [(key, _models._money(value)) for key, value in supplied_groups]
+    supplied_groups = [(key, _models._money(value, currency)) for key, value in supplied_groups]
     if (len(expected_services) != len(actual_services) or len(expected_groups) != len(actual_groups)
             or actual_daily != supplied_daily or actual_services != supplied_services
             or actual_groups != supplied_groups):
@@ -480,10 +510,10 @@ def _history(source_history, sources, scopes, default_window):
         key = _explorer_key(row)
         if key in expected_explorer:
             raise ValueError("default explorer contains duplicate resource records")
-        expected_explorer[key] = _models._money(_number(row, "cost_usd"))
+        expected_explorer[key] = _models._money(_number(row, amount_key), currency)
     default_explorer = {
         key: _models._money(sum((amount for day, amount in series.items() if day >= default_offset),
-                               Decimal(0)))
+                               Decimal(0)), currency)
         for key, series in explorer.items() if any(day >= default_offset for day in series)
     }
     if default_explorer != expected_explorer:
@@ -539,7 +569,7 @@ def _briefing_tab(inputs, refreshed_at, window, period):
 
 def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
                           scope_mode="managed", scope_coverage=None, warnings=None,
-                          cost_history=None, briefing=None):
+                          cost_history=None, briefing=None, currency="USD"):
     """Consolidate source envelopes; absent or failed inputs never become healthy zeros.
 
     Sources are keyed by tab id. Each envelope contains status (ready/partial/unavailable/
@@ -547,6 +577,8 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
     All calculations use provider-validated, prefiltered, non-overlapping inputs.
     briefing holds build_briefing() inputs; it becomes the first tab.
     """
+    if currency not in ("USD", "GBP"):
+        raise ValueError("unsupported currency")
     sources = _models._object(sources, "sources")
     unknown = set(sources) - {tab[0] for tab in TABS if tab[0] != "coverage"}
     if unknown:
@@ -562,7 +594,24 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
     start, end = [date.fromisoformat(value) for value in window]
     if start > end:
         raise ValueError("window start must not follow end")
-    history = _history(cost_history, sources, scopes, window) if cost_history is not None else None
+    if currency == "GBP":
+        for key in ("overview", "explorer"):
+            envelope = sources.get(key, {})
+            if envelope.get("status") in ("ready", "partial"):
+                if envelope.get("currency") != "GBP":
+                    raise ValueError(f"{key} currency must be GBP")
+                data = envelope.get("data")
+                if key == "overview":
+                    if not isinstance(data, dict) or data.get("currency") != currency or "total_usd" in data or "totalUsd" in data:
+                        raise ValueError("overview currency GBP requires total_amount, not USD fields")
+                elif not isinstance(data, list) or any(row.get("currency") != currency or "cost_usd" in row for row in data):
+                    raise ValueError("explorer currency GBP requires cost_amount, not cost_usd")
+        for row in _models._objects(scope_coverage, "scope_coverage"):
+            if row.get("currency") != "GBP":
+                raise ValueError("GBP scope coverage currency must be GBP")
+            if "cost_usd" in row or "costUsd" in row:
+                raise ValueError("GBP scope coverage cannot contain cost_usd")
+    history = _history(cost_history, sources, scopes, window, currency) if cost_history is not None else None
     period = " to ".join(window)
     tabs, coverage, all_warnings = [], [], _models._strings(warnings, "warnings")
     any_partial = False
@@ -571,6 +620,10 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
             continue
         envelope = _models._object(sources.get(tab_id, {}), f"sources.{tab_id}")
         status = envelope.get("status", "unavailable")
+        if currency == "GBP" and tab_id not in {"overview", "explorer", "budgets", "sustainability"} and status in {"ready", "partial"}:
+            envelope = {"status": "unsupported", "source": envelope.get("source", "Not collected"),
+                        "reason": "GBP native-currency adapter is not available for this cost section."}
+            status = "unsupported"
         if status not in {"ready", "partial", "unavailable", "unsupported"}:
             raise ValueError(f"invalid source status for {tab_id}")
         reason = _models._text(envelope.get("reason"), "reason")
@@ -607,24 +660,26 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
             if envelope.get("data") is None:
                 raise ValueError(f"{tab_id} data is required")
             if tab_id == "overview" and not any(
-                key in envelope["data"] for key in ("total_usd", "totalUsd")
+                key in envelope["data"] for key in (("total_amount",) if currency == "GBP" else ("total_usd", "totalUsd"))
             ):
-                raise ValueError("overview total_usd is required; missing cost is not zero")
+                raise ValueError("overview total is required; missing cost is not zero")
             if tab_id in _ADAPTERS:
                 panel = _ADAPTERS[tab_id](
                     envelope["data"], refreshed_at=source_time, scope_summary=scopes,
                     partial=status == "partial", warnings=[reason] if reason else [],
+                    **({"currency": currency} if tab_id == "overview" else {}),
                 )
             else:
                 data = envelope["data"]
                 if tab_id == "explorer" and history and history["available"]:
                     existing = {_explorer_key(row): row for row in _rows(data)}
                     data = [existing.get(_explorer_key(dict(zip(_EXPLORER_FIELDS, record["fields"])))) or
-                            dict(zip(_EXPLORER_FIELDS, record["fields"]), cost_usd=0)
+                            dict(zip(_EXPLORER_FIELDS, record["fields"]), **({"cost_amount": 0, "currency": currency} if currency == "GBP" else {"cost_usd": 0}))
                             for record in history["explorer"]]
-                panel = _extra(tab_id, data)
+                panel = _extra(tab_id, data, currency)
             if tab_id == "overview":
                 panel["sections"][0]["visualization"] = "service-bars"
+                panel["sections"][0]["currency"] = currency
                 if history and history["available"]:
                     panel["sections"][0]["toneValues"] = history["overview"]["services"]
                     for section in panel["sections"]:
@@ -632,6 +687,7 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
                             section["description"] += " Counts and cost refer to the default 30-day window."
             if tab_id in {"explorer", "rightsizing"}:
                 section = panel["sections"][0]
+                section["currency"] = currency
                 section["breakdown"] = (
                     {"kind": "cost", "dimensions": [("Service", 3), ("Region", 4)], "amount": 6}
                     if tab_id == "explorer" else
@@ -682,7 +738,7 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
             "metrics": panel.get("metrics", []), "chart": panel.get("chart"),
             "sections": panel.get("sections", []),
         })
-    scope_section, partial_coverage = _models._scope_coverage_section(scope_coverage)
+    scope_section, partial_coverage = _models._scope_coverage_section(scope_coverage, currency=currency)
     if scope_section and history and history["available"]:
         scope_section["description"] += " Counts and cost refer to the default 30-day window."
     tabs.append({
@@ -695,19 +751,26 @@ def build_dashboard_model(sources, *, refreshed_at, scope_summary, window,
             *([scope_section] if scope_section else []),
             _section("Capability boundaries", ["Area", "Coverage"], [
                 ["Clouds", "Azure only; AWS, GCP, OCI and SaaS integrations are not provided."],
-                ["Financial basis", "Cost Management USD basis; invoice credits, tax, FX, custom rates and amortization require matching billing exports."],
+                ["Financial basis", "Cost Management " + currency + " basis; invoice credits, tax, FX, custom rates and amortization require matching billing exports."],
                 ["Allocation", "Tag showback is available; historical business rules and shared-cost redistribution need supplied approved allocation outputs."],
                 ["Access", "Client-side search is not authorization. Report viewers can inspect the whole saved snapshot; use platform report access controls."],
                 ["Delivery", "One scheduled snapshot, no view-time Azure calls. Billing settles after ingestion; refresh is not real-time billing."],
             ]),
         ],
     })
-    tabs.insert(0, _briefing_tab(briefing, refreshed_at, window, period))
+    if currency == "GBP":
+        tabs.insert(0, {"id": "briefing", "title": "Decision briefing", "description": BRIEFING_TAB[2],
+                        "status": "unsupported", "displayStatus": "Not supported",
+                        "reason": "GBP currency support is not yet available for decision briefing cost inputs.",
+                        "source": "Not collected", "refreshedAt": refreshed_at, "period": period,
+                        "metrics": [], "chart": None, "sections": [], "nextStep": ""})
+    else:
+        tabs.insert(0, _briefing_tab(briefing, refreshed_at, window, period))
     result = {
         "title": "FinOps: Dashboard",
         "description": "Cloud economics, operational risk and accountability in one workspace.",
         "refreshedAt": refreshed_at, "scopeSummary": scopes, "scopeMode": scope_mode,
-        "window": list(window), "partial": any_partial or partial_coverage,
+        "window": list(window), "currency": currency, "partial": any_partial or partial_coverage or currency == "GBP",
         "warnings": _models._stable_strings(all_warnings),
         "metrics": tabs[1]["metrics"], "sections": [], "tabs": tabs,
     }
