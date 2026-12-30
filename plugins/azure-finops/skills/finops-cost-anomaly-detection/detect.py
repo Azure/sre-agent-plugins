@@ -8,7 +8,8 @@ No Azure calls happen here.
 Line-item shape (one dict per daily cost row, already flattened by the skill):
     {
         "date": "2026-07-12",        # properties.date (day granularity)
-        "cost": 172.89,               # USD (PreTaxCostUSD, or costInUSD in the fallback)
+        "cost": 172.89,               # USD by default; native GBP in explicit GBP mode
+        "currency": "GBP",             # required on every row in GBP mode
         "meterCategory": "Container Apps",
         "resourceGroup": "sre-agent-demo-2",
         "resourceId": "/subscriptions/.../containerApps/foo",
@@ -94,7 +95,7 @@ def anomaly_history_coverage(line_items, *, today=None, assume_last_partial=True
 
 
 def _detect_for_dimension(
-    items, dimension, today, baseline_days, k, min_delta_usd, wow_ratio
+    items, dimension, today, baseline_days, k, min_delta, wow_ratio, currency
 ):
     anomalies = []
     rows_by_value = defaultdict(list)
@@ -103,14 +104,15 @@ def _detect_for_dimension(
         if value is not None:
             rows_by_value[value].append(index)
     for value, rows in rows_by_value.items():
-        anomaly = _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd, wow_ratio)
+        anomaly = _score(items, rows, dimension, value, today, baseline_days, k, min_delta,
+                         wow_ratio, currency)
         if anomaly:
             anomaly["_rows"] = frozenset(rows)
             anomalies.append(anomaly)
     return anomalies
 
 
-def _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd, wow_ratio):
+def _score(items, rows, dimension, value, today, baseline_days, k, min_delta, wow_ratio, currency):
     """Return one anomaly for the given cost rows, or None when they do not spike."""
     totals = _daily_totals((items[index] for index in rows), dimension, value)
     current = totals.get(today, 0.0)
@@ -133,15 +135,15 @@ def _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd
     triggers = []
     if not has_history:
         # First time this dimension shows meaningful spend.
-        if current >= min_delta_usd:
+        if current >= min_delta:
             triggers.append("new_spend")
     else:
-        baseline_hit = current > mean + k * std and (current - mean) >= min_delta_usd
+        baseline_hit = current > mean + k * std and (current - mean) >= min_delta
         wow_hit = (
             wow_prev is not None
             and wow_prev > 0
             and current >= wow_prev * wow_ratio
-            and (current - wow_prev) >= min_delta_usd
+            and (current - wow_prev) >= min_delta
         )
         if baseline_hit:
             triggers.append("baseline")
@@ -156,21 +158,26 @@ def _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd
     wow_delta = (current - wow_prev) if wow_prev is not None else None
     impact = max(dod_delta, wow_delta if wow_delta is not None else dod_delta)
 
-    return {
+    suffix = "amount" if currency == "GBP" else "usd"
+    finding = {
         "dimension": dimension,
         "value": value,
         "date": today.isoformat(),
         "kind": kind,
         "triggers": triggers,
-        "current_usd": round(current, 2),
-        "baseline_mean_usd": round(mean, 2),
-        "baseline_std_usd": round(std, 2),
-        "dod_delta_usd": round(dod_delta, 2),
+        f"current_{suffix}": round(current, 2),
+        f"baseline_mean_{suffix}": round(mean, 2),
+        f"baseline_std_{suffix}": round(std, 2),
+        f"dod_delta_{suffix}": round(dod_delta, 2),
         "dod_delta_pct": round((dod_delta / mean * 100) if mean > 0 else float("inf"), 1),
-        "wow_delta_usd": round(wow_delta, 2) if wow_delta is not None else None,
-        "impact_usd": round(impact, 2),
+        f"wow_delta_{suffix}": round(wow_delta, 2) if wow_delta is not None else None,
+        f"impact_{suffix}": round(impact, 2),
         "baseline_days_observed": len(baseline),
     }
+    if currency == "GBP":
+        finding["currency"] = currency
+    return finding
+
 
 def detect_anomalies(
     line_items,
@@ -180,21 +187,37 @@ def detect_anomalies(
     dimensions=DEFAULT_DIMENSIONS,
     baseline_days: int = 28,
     k: float = 3.0,
-    min_delta_usd: float = 5.0,
+    min_delta_usd: float | None = None,
     wow_ratio: float = 1.5,
+    currency: str = "USD",
+    min_delta_amount: float | None = None,
 ):
     """Detect cost anomalies across the given dimensions.
 
-    Returns a list of anomaly dicts sorted by absolute dollar impact (descending).
+    Returns a list of anomaly dicts sorted by absolute impact (descending).
+    USD defaults to the legacy USD output. GBP requires native GBP rows and emits
+    currency-neutral amount fields. `min_delta_amount` is denominated in `currency`;
+    `min_delta_usd` remains supported for USD callers only. Both default to 5.
     A spike fires when the current day exceeds the trailing baseline (mean + k*std)
     OR is at least `wow_ratio`x the same day last week -- in both cases only if the
-    absolute change clears `min_delta_usd`. Dimensions with no prior history are
+    absolute change clears the minimum delta. Dimensions with no prior history are
     labelled `new_spend` instead of `spike` only when observed history is zero.
     Missing days are excluded from the baseline; no history means no comparison.
     A spike is reported once, at its most specific dimension. A broader dimension is reported
     only if its other rows also spike; its figures then exclude the rows already reported and
     `excludes` lists the anomalies whose rows were removed.
     """
+    if currency not in ("USD", "GBP"):
+        raise ValueError("currency must be USD or GBP")
+    if min_delta_usd is not None and min_delta_amount is not None:
+        raise ValueError("use only one of min_delta_usd and min_delta_amount")
+    if currency == "GBP":
+        if min_delta_usd is not None:
+            raise ValueError("min_delta_usd is only valid for USD")
+        if any(item.get("currency") != "GBP" for item in line_items):
+            raise ValueError("GBP mode requires every row to have currency GBP")
+    min_delta = (min_delta_amount if min_delta_amount is not None else
+                 min_delta_usd if min_delta_usd is not None else 5.0)
     if not line_items:
         return []
 
@@ -207,7 +230,7 @@ def detect_anomalies(
     for dimension in dimensions:
         anomalies.extend(
             _detect_for_dimension(
-                line_items, dimension, today, baseline_days, k, min_delta_usd, wow_ratio
+                line_items, dimension, today, baseline_days, k, min_delta, wow_ratio, currency
             )
         )
 
@@ -215,7 +238,8 @@ def detect_anomalies(
     # only when its remaining rows still spike after removing rows already reported, and then it
     # shows just that remaining cost so one spike is never counted twice.
     specificity = {"resourceId": 0, "resourceGroup": 1, "meterCategory": 2}
-    anomalies.sort(key=lambda a: (specificity.get(a["dimension"], 3), -a["impact_usd"],
+    impact_key = "impact_amount" if currency == "GBP" else "impact_usd"
+    anomalies.sort(key=lambda a: (specificity.get(a["dimension"], 3), -a[impact_key],
                                   str(a["dimension"]), str(a["value"])))
     kept, covered = [], set()
     for anomaly in anomalies:
@@ -224,7 +248,7 @@ def detect_anomalies(
         if overlapping:
             rest = sorted(rows - covered)
             residual = rest and _score(line_items, rest, anomaly["dimension"], anomaly["value"],
-                                       today, baseline_days, k, min_delta_usd, wow_ratio)
+                                       today, baseline_days, k, min_delta, wow_ratio, currency)
             if not residual:
                 continue
             residual["excludes"] = [{"dimension": prior["dimension"], "value": prior["value"]}
@@ -235,6 +259,6 @@ def detect_anomalies(
         covered |= rows
     for anomaly in kept:
         del anomaly["_rows"]
-    kept.sort(key=lambda a: (-a["impact_usd"], specificity.get(a["dimension"], 3),
+    kept.sort(key=lambda a: (-a[impact_key], specificity.get(a["dimension"], 3),
                              str(a["dimension"]), str(a["value"])))
     return kept
