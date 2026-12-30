@@ -513,7 +513,7 @@ while IFS= read -r scope; do
 done <<< "$COST_SCOPES"
 
 echo
- echo "Done. Role assignments can take up to ~5 minutes to apply."
+echo "Done. Role assignments can take up to ~5 minutes to apply."
 echo "Return to the SRE Agent chat and reply: done"
 """
 
@@ -1090,7 +1090,7 @@ def main(argv=None):
                 overrides[key.strip()] = expr.strip()
             out = task_plan(args.agent_resource_id, args.alert_email, args.github_repo,
                             existing, args.only.split(",") if args.only else None, overrides,
-                            args.scope_mode, args.dashboard_scope, args.mark_applied, args.cost_currency)
+                            args.scope_mode, args.dashboard_scopes, args.mark_applied, args.cost_currency)
         print(json.dumps(out, ensure_ascii=False, indent=2))
     except SetupError as exc:
         print(f"finops-setup: {exc}", file=sys.stderr)
