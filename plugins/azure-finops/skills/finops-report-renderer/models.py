@@ -157,7 +157,7 @@ def _validated(value, field):
     return "validated" if valid else "contradicted — verify first"
 
 
-def _scope_coverage_section(rows):
+def _scope_coverage_section(rows, currency="USD"):
     coverage = []
     any_partial = False
     for index, row in enumerate(_objects(rows, "scope_coverage")):
@@ -169,7 +169,12 @@ def _scope_coverage_section(rows):
         unattributed = _field(
             row, "unattributed", "unattributed_count", "unattributedCount"
         )
-        cost = _field(row, "cost_usd", "costUsd")
+        if currency == "GBP":
+            if row.get("currency") != "GBP":
+                raise ValueError(f"{prefix}.currency must be GBP")
+            if "cost_usd" in row or "costUsd" in row:
+                raise ValueError("GBP coverage cannot use cost_usd")
+        cost = row.get("cost_amount") if currency == "GBP" else _field(row, "cost_usd", "costUsd")
         detail = _text(
             _field(row, "detail", "warning"), f"{prefix}.detail", default=""
         )
@@ -184,7 +189,7 @@ def _scope_coverage_section(rows):
                 "—"
                 if unattributed is None
                 else str(_integer(unattributed, f"{prefix}.unattributed")),
-                _money(_decimal(cost, f"{prefix}.cost_usd", optional=True)),
+                _money(_decimal(cost, f"{prefix}.cost_amount" if currency == "GBP" else f"{prefix}.cost_usd", optional=True), currency),
                 detail,
             )
         )
@@ -231,6 +236,7 @@ def _context(
     scope_coverage,
     extra_partial=False,
     extra_warnings=None,
+    currency="USD",
 ):
     source = source if isinstance(source, dict) else {}
     refreshed = _text(refreshed_at, "refreshed_at").strip()
@@ -250,7 +256,7 @@ def _context(
     coverage_rows = scope_coverage
     if coverage_rows is None:
         coverage_rows = _field(source, "scope_coverage", "scopeCoverage", default=[])
-    coverage_section, coverage_partial = _scope_coverage_section(coverage_rows)
+    coverage_section, coverage_partial = _scope_coverage_section(coverage_rows, currency=currency)
     return {
         "refreshedAt": refreshed,
         "scopeSummary": _stable_strings(scopes),
@@ -287,21 +293,30 @@ def build_cost_overview_model(
     partial=False,
     warnings=None,
     scope_coverage=None,
+    currency="USD",
 ):
     """Adapt a deterministic 30-day cost aggregation to the generic report model."""
 
     overview = _object(overview, "overview")
+    if currency not in ("USD", "GBP") or (currency == "GBP" and overview.get("currency") != "GBP"):
+        raise ValueError("overview currency is missing or unsupported")
+    if currency == "GBP" and any(key in overview for key in ("total_usd", "totalUsd")):
+        raise ValueError("GBP overview cannot use USD fields")
+    amount_field = "cost_amount" if currency == "GBP" else "cost_usd"
     total = _decimal(
-        _field(overview, "total_usd", "totalUsd"), "overview.total_usd", optional=True
+        (overview.get("total_amount") if currency == "GBP" else _field(overview, "total_usd", "totalUsd")), "overview.total_amount" if currency == "GBP" else "overview.total_usd", optional=True
     )
     daily = []
     for index, row in enumerate(
         _objects(_field(overview, "daily", "daily_totals", default=[]), "overview.daily")
     ):
         date = _text(_field(row, "date", "label"), f"overview.daily[{index}].date")
+        if currency == "GBP" and (any(key in row for key in ("cost_usd", "costUsd"))
+                                  or row.get("currency", "GBP") != "GBP"):
+            raise ValueError("GBP overview cannot use cost_usd")
         cost = _decimal(
-            _field(row, "cost_usd", "costUsd", "cost"),
-            f"overview.daily[{index}].cost_usd",
+            (row.get("cost_amount") if currency == "GBP" else _field(row, "cost_usd", "costUsd", "cost")),
+            f"overview.daily[{index}].{amount_field}",
         )
         daily.append((date, cost))
     daily.sort(key=lambda row: (row[0], row[1]))
@@ -316,9 +331,12 @@ def build_cost_overview_model(
         name = _text(
             _field(row, "service", "name"), f"overview.by_service[{index}].service"
         )
+        if currency == "GBP" and (any(key in row for key in ("cost_usd", "costUsd"))
+                                  or row.get("currency", "GBP") != "GBP"):
+            raise ValueError("GBP overview cannot use cost_usd")
         cost = _decimal(
-            _field(row, "cost_usd", "costUsd", "cost"),
-            f"overview.by_service[{index}].cost_usd",
+            (row.get("cost_amount") if currency == "GBP" else _field(row, "cost_usd", "costUsd", "cost")),
+            f"overview.by_service[{index}].{amount_field}",
         )
         services.append((name, cost))
     services.sort(key=lambda row: (-row[1], row[0].casefold(), row[0]))
@@ -334,9 +352,12 @@ def build_cost_overview_model(
             _field(row, "resource_group", "resourceGroup", "name"),
             f"overview.by_resource_group[{index}].resource_group",
         )
+        if currency == "GBP" and (any(key in row for key in ("cost_usd", "costUsd"))
+                                  or row.get("currency", "GBP") != "GBP"):
+            raise ValueError("GBP overview cannot use cost_usd")
         cost = _decimal(
-            _field(row, "cost_usd", "costUsd", "cost"),
-            f"overview.by_resource_group[{index}].cost_usd",
+            (row.get("cost_amount") if currency == "GBP" else _field(row, "cost_usd", "costUsd", "cost")),
+            f"overview.by_resource_group[{index}].{amount_field}",
         )
         groups.append((name or "(unattributed)", cost))
     groups.sort(key=lambda row: (-row[1], row[0].casefold(), row[0]))
@@ -353,19 +374,22 @@ def build_cost_overview_model(
         scope_coverage=coverage,
         extra_partial=total is None,
         extra_warnings=["Total cost was not supplied."] if total is None else [],
+        currency=currency,
     )
+    if currency == "GBP" and coverage:
+        _scope_coverage_section(coverage, currency)
     chart = {
         "type": "line",
-        "label": "Daily ActualCost (USD)",
+        "label": f"Daily ActualCost ({currency})",
         "labels": [date for date, _ in daily],
         "values": [_chart_number(cost) for _, cost in daily],
     }
     return _model(
         "FinOps: Cost Overview",
-        "Daily-refreshed 30-day Azure actual-cost snapshot (pre-tax USD); recent cost data can still be settling.",
+        "Daily-refreshed 30-day Azure actual-cost snapshot (pre-tax " + currency + "); recent cost data can still be settling.",
         context,
         [
-            {"label": "30-day spend", "value": _money(total), "detail": "ActualCost"},
+            {"label": "30-day spend", "value": _money(total, currency), "detail": "ActualCost"},
             {
                 "label": "Days represented",
                 "value": str(len(daily)),
@@ -383,14 +407,14 @@ def build_cost_overview_model(
                 "title": "Top services",
                 "description": "Service totals ranked by cost.",
                 "columns": ["Service", "Cost"],
-                "rows": [[name, _money(cost)] for name, cost in services],
+                "rows": [[name, _money(cost, currency)] for name, cost in services],
                 "emptyMessage": "No service cost rows were produced.",
             },
             {
                 "title": "Top resource groups",
                 "description": "Resource-group totals ranked by cost.",
                 "columns": ["Resource group", "Cost"],
-                "rows": [[name, _money(cost)] for name, cost in groups],
+                "rows": [[name, _money(cost, currency)] for name, cost in groups],
                 "emptyMessage": "No resource-group cost rows were produced.",
             },
         ],
