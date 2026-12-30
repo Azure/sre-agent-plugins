@@ -1,0 +1,746 @@
+
+<script nonce="{REPORT_NONCE}">
+(() => {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+  const search = document.getElementById('table-search');
+  const count = document.getElementById('search-count');
+  const sectionSelect = document.getElementById('section-select');
+  const themeButtons = [...document.querySelectorAll('[data-theme-choice]')];
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    themeButtons.forEach(button => {
+      button.disabled = false;
+      button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme));
+    });
+  }
+  themeButtons.forEach(button => button.addEventListener('click', () => applyTheme(button.dataset.themeChoice)));
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+  const money = cents => {
+    const magnitude = Math.abs(cents);
+    return (cents < 0 ? '-' : '') + '$' + Math.trunc(magnitude / 100).toLocaleString('en-US') +
+      '.' + String(magnitude % 100).padStart(2, '0');
+  };
+  const browsers = new Map();
+  const chartAnimations = new Set();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let printing = false;
+  function stopChartAnimations() {
+    chartAnimations.forEach(animation => animation.cancel());
+    chartAnimations.clear();
+  }
+  reducedMotion.addEventListener('change', event => {
+    if (event.matches) stopChartAnimations();
+  });
+  function animateChart(chart) {
+    if (reducedMotion.matches) return;
+    const play = (element, frames, duration = 650, delay = 0) => {
+      const animation = element.animate(frames, {
+        duration, delay, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards'
+      });
+      chartAnimations.add(animation);
+      animation.onfinish = animation.oncancel = () => chartAnimations.delete(animation);
+    };
+    chart.querySelectorAll('meter').forEach((meter, index) => {
+      play(meter, {transform: ['scaleX(0)', 'scaleX(1)'],
+        transformOrigin: ['left center', 'left center']}, 650, Math.min(index, 8) * 40);
+    });
+    chart.querySelectorAll('polyline').forEach(line => {
+      const length = line.getTotalLength();
+      if (length) play(line, {
+        strokeDasharray: [String(length), String(length)], strokeDashoffset: [length, 0]
+      }, 900);
+    });
+    const points = [...chart.querySelectorAll('figure svg circle, figure svg rect')];
+    points.forEach((point, index) => {
+      play(point, {opacity: [0, 1]}, 250, index / Math.max(1, points.length - 1) * 650);
+    });
+    chart.querySelectorAll('.column-fill').forEach((column, index) => {
+      const horizontal = column.parentElement.getBoundingClientRect().height < 30;
+      const origin = horizontal ? (column.dataset.negative === 'true' ? 'right center' : 'left center') :
+        (column.dataset.negative === 'true' ? 'center top' : 'center bottom');
+      const scale = horizontal ? 'scaleX' : 'scaleY';
+      play(column, {transform: [scale + '(0)', scale + '(1)'],
+        transformOrigin: [origin, origin]}, 650, Math.min(index, 10) * 35);
+    });
+  }
+  document.querySelectorAll('.resource-browser').forEach(browser => {
+    const state = {selected: new Map(), tones: new Map(), drill: new Map(), limit: 10,
+      rows: [...browser.querySelectorAll('tbody tr[data-search]')]};
+    browsers.set(browser, state);
+    browser.querySelectorAll('[data-chart-choice]').forEach(button => {
+      button.disabled = false;
+      button.addEventListener('click', () => {
+        browser.querySelectorAll('[data-chart-choice]').forEach(choice =>
+          choice.setAttribute('aria-pressed', String(choice === button)));
+        browser.querySelectorAll('[data-dimension]').forEach(chart => {
+          chart.hidden = chart.dataset.dimension !== button.dataset.chartChoice;
+        });
+      });
+    });
+    browser.querySelectorAll('[data-dimension]').forEach((chart, index) => { chart.hidden = index !== 0; });
+    const limit = browser.querySelector('[data-resource-limit]');
+    limit.disabled = false;
+    limit.addEventListener('change', () => { state.limit = Number(limit.value); filter(); });
+    const download = browser.querySelector('.download-resources');
+    download.disabled = false;
+    download.addEventListener('click', () => {
+      const headings = JSON.parse(browser.dataset.exportColumns);
+      const values = state.rows.filter(row => matchesRow(state, row, search.value.toLocaleLowerCase().trim()));
+      const csvCell = value => {
+        let text = String(value);
+        if (/^-?\$[\d,]+\.\d{2}$/.test(text)) text = text.replace(/[$,]/g, '');
+        if (/^\s*[=+@-]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+      const lines = [headings, ...values.map(row => [
+        row.querySelector('.resource-identity summary').title,
+        ...[...row.nextElementSibling.querySelectorAll('.resource-detail-field:not(.resource-detail-id) dd')]
+          .map(cell => cell.textContent)
+      ])].map(cells => cells.map(csvCell).join(','));
+      const csv = '\ufeff' + lines.join('\r\n') + '\r\n';
+      const preview = browser.querySelector('.csv-preview');
+      preview.hidden = false;
+      preview.querySelector('textarea').value = csv;
+      preview.querySelector('textarea').focus();
+      if (window.self !== window.top) return;
+      const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = browser.dataset.exportName; link.hidden = true;
+      document.body.append(link);
+      try { link.click(); }
+      finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    });
+    browser.querySelector('.select-csv').addEventListener('click', () => {
+      const text = browser.querySelector('.csv-preview textarea');
+      text.focus();
+      text.select();
+    });
+    browser.querySelector('.close-csv').addEventListener('click', () => {
+      browser.querySelector('.csv-preview').hidden = true;
+      download.focus();
+    });
+    browser.querySelectorAll('.resource-filter').forEach(dropdown => {
+      dropdown.querySelectorAll('input').forEach(input => { input.disabled = false; });
+      dropdown.addEventListener('change', event => {
+        const input = event.target.closest('input[data-filter-option]');
+        if (!input) return;
+        const key = dropdown.dataset.filter;
+        state.drill.delete(key);
+        const values = new Set(state.selected.get(key) || []);
+        if (input.checked) values.add(input.value);
+        else values.delete(input.value);
+        if (values.size) state.selected.set(key, values);
+        else state.selected.delete(key);
+        filter();
+      });
+      dropdown.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          dropdown.open = false;
+          dropdown.querySelector('summary').focus();
+        }
+      });
+    });
+    browser.querySelectorAll('[data-filter-all]').forEach(button => {
+      button.addEventListener('click', () => {
+        state.selected.delete(button.dataset.filterAll);
+        state.drill.delete(button.dataset.filterAll);
+        filter();
+      });
+    });
+    browser.querySelectorAll('[data-dimension]').forEach(chart => {
+      state.tones.set(chart.dataset.dimension, new Map(Object.entries(JSON.parse(chart.dataset.toneMap))));
+      chart.addEventListener('click', event => {
+        if (event.target.closest('.chart-back')) {
+          const stack = state.drill.get(chart.dataset.dimension) || [];
+          stack.pop();
+          if (stack.length) state.selected.set(chart.dataset.dimension, new Set(stack.at(-1)));
+          else state.selected.delete(chart.dataset.dimension);
+          filter();
+          return;
+        }
+        const button = event.target.closest('[data-value]');
+        if (!button) return;
+        const key = chart.dataset.dimension;
+        const selected = state.selected.get(key);
+        const values = button.dataset.values ? JSON.parse(button.dataset.values) : [button.dataset.value];
+        if (values.length > 1) {
+          const stack = state.drill.get(key) || [];
+          stack.push(values);
+          state.drill.set(key, stack);
+          state.selected.set(key, new Set(values));
+        } else if (selectionEquals(selected, values)) {
+          const parent = state.drill.get(key)?.at(-1);
+          if (parent) state.selected.set(key, new Set(parent));
+          else state.selected.delete(key);
+        }
+        else state.selected.set(key, new Set(values));
+        filter();
+        const target = [...chart.querySelectorAll('[data-value]')].find(item =>
+          item.dataset.value === button.dataset.value) || chart.querySelector('.chart-back');
+        if (!target.hidden) target.focus();
+      });
+    });
+    browser.querySelector('.clear-breakdown').addEventListener('click', () => {
+      state.selected.clear();
+      state.drill.clear();
+      search.value = '';
+      filter();
+    });
+  });
+  function selectionEquals(selected, values) {
+    return selected?.size === values.length && values.every(value => selected.has(value));
+  }
+  function matchesRow(state, row, term, except) {
+    return row.dataset.periodPresent !== 'false' &&
+      row.dataset.search.toLocaleLowerCase().includes(term) &&
+      [...state.selected].every(([key, values]) => key === except || values.has(row.dataset[key]));
+  }
+  function compactEntries(entries) {
+    const result = entries.map(([name, group]) => [name, {...group, values: [name]}]);
+    if (result.length <= 11) return result;
+    const rest = result.slice(10);
+    let name = 'Other (' + rest.length + ')';
+    while (entries.some(([value]) => value === name)) name += ' combined';
+    const group = rest.reduce((sum, [, item]) => ({
+      total: sum.total + item.total, count: sum.count + item.count,
+      unknown: sum.unknown + item.unknown, values: [...sum.values, ...item.values]
+    }), {total: 0, count: 0, unknown: 0, values: []});
+    return [...result.slice(0, 10), [name, group]];
+  }
+  function drawColumns(chart, entries, tones, selected, depth) {
+    const compact = compactEntries(entries);
+    const high = Math.max(0, ...compact.map(([, group]) => group.total));
+    const low = Math.min(0, ...compact.map(([, group]) => group.total));
+    const span = high - low || 1;
+    const verticalZero = high / span * 160;
+    const horizontalZero = -low / span * 100;
+    const axis = chart.querySelector('.column-axis');
+    axis.replaceChildren();
+    for (let index = 0; high !== low && index < 5; index++) {
+      const tick = document.createElement('span');
+      tick.textContent = money(Math.round(high - span * index / 4));
+      axis.append(tick);
+    }
+    chart.querySelector('.chart-back').hidden = !depth;
+    chart.querySelector('.chart-caption').textContent = entries.length ?
+      entries.length + ' categories' + (entries.length > 11 ? ' · Top 10 + Other' : '') +
+        (depth ? ' · Exploring Other' : '') : 'No categories match these filters';
+    const list = chart.querySelector('.breakdown-bars');
+    list.className = 'breakdown-bars columns-' + Math.max(1, compact.length);
+    list.replaceChildren();
+    const svgNS = 'http://www.w3.org/2000/svg';
+    compact.forEach(([value, group]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chart-tone-' + (group.values.length > 1 ? 'other' : tones.get(value));
+      button.dataset.value = value;
+      button.dataset.values = JSON.stringify(group.values);
+      button.setAttribute('aria-pressed', String(selectionEquals(selected, group.values)));
+      const amount = group.unknown === group.count ? 'Not quantified' : money(group.total);
+      const description = value + ': ' + amount + ', ' + group.count + ' records' +
+        (group.unknown ? ', ' + group.unknown + ' unquantified' : '');
+      button.title = description;
+      button.setAttribute('aria-label', description);
+      const label = document.createElement('span');
+      label.className = 'breakdown-name'; label.textContent = value;
+      const cost = document.createElement('strong'); cost.textContent = amount;
+      const vertical = document.createElementNS(svgNS, 'svg');
+      vertical.setAttribute('class', 'column-track-vertical');
+      vertical.setAttribute('viewBox', '0 0 100 160');
+      vertical.setAttribute('preserveAspectRatio', 'none');
+      vertical.setAttribute('aria-hidden', 'true');
+      const baseline = document.createElementNS(svgNS, 'line');
+      [['x1', 0], ['x2', 100], ['y1', verticalZero], ['y2', verticalZero], ['class', 'column-zero']]
+        .forEach(([name, value]) => baseline.setAttribute(name, value));
+      const bar = document.createElementNS(svgNS, 'rect');
+      const barHeight = Math.abs(group.total) / span * 160;
+      const barY = group.total < 0 ? verticalZero : verticalZero - barHeight;
+      [['x', 22], ['width', 56], ['y', barY], ['height', barHeight],
+       ['class', 'column-fill'], ['data-negative', String(group.total < 0)]]
+        .forEach(([name, value]) => bar.setAttribute(name, value));
+      vertical.append(baseline, bar);
+      const horizontal = document.createElementNS(svgNS, 'svg');
+      horizontal.setAttribute('class', 'column-track-horizontal');
+      horizontal.setAttribute('viewBox', '0 0 100 14');
+      horizontal.setAttribute('preserveAspectRatio', 'none');
+      horizontal.setAttribute('aria-hidden', 'true');
+      const zero = document.createElementNS(svgNS, 'line');
+      [['x1', horizontalZero], ['x2', horizontalZero], ['y1', 0], ['y2', 14], ['class', 'column-zero']]
+        .forEach(([name, value]) => zero.setAttribute(name, value));
+      const horizontalBar = document.createElementNS(svgNS, 'rect');
+      const barWidth = Math.abs(group.total) / span * 100;
+      const barX = group.total < 0 ? (group.total - low) / span * 100 : horizontalZero;
+      [['x', barX], ['width', barWidth], ['y', 2], ['height', 10],
+       ['class', 'column-fill'], ['data-negative', String(group.total < 0)]]
+        .forEach(([name, value]) => horizontalBar.setAttribute(name, value));
+      horizontal.append(zero, horizontalBar);
+      button.append(cost, vertical, horizontal, label); list.append(button);
+    });
+  }
+  function updateBrowser(browser, term) {
+    browser.querySelector('.csv-preview').hidden = true;
+    const state = browsers.get(browser);
+    browser.querySelectorAll('.resource-filter').forEach(dropdown => {
+      const selected = state.selected.get(dropdown.dataset.filter);
+      dropdown.querySelector('.filter-selection').textContent = selected ? '(' + selected.size + ' selected)' : 'All';
+      dropdown.querySelector('summary').title = selected ? [...selected].join(', ') : 'All';
+      dropdown.querySelectorAll('input[data-filter-option]').forEach(input => {
+        input.checked = selected?.has(input.value) || false;
+      });
+    });
+    browser.querySelectorAll('[data-filter-all]').forEach(button => {
+      button.disabled = false;
+      button.setAttribute('aria-pressed', String(!state.selected.has(button.dataset.filterAll)));
+    });
+    const matches = (row, except) => matchesRow(state, row, term, except);
+    let total = 0, visible = 0, quantified = 0;
+    state.rows.forEach(row => {
+      const matched = matches(row);
+      row.hidden = !matched || visible >= state.limit;
+      row.nextElementSibling.hidden = row.hidden;
+      if (matched) {
+        visible++;
+        if (row.dataset.amount !== '') { total += Number(row.dataset.amount); quantified++; }
+      }
+    });
+    const totalLabel = visible && !quantified ? 'No quantified amount' : money(total);
+    browser.querySelector('.breakdown-result').textContent =
+      visible + ' records · ' + totalLabel + (quantified < visible ? ' · ' + (visible - quantified) + ' unquantified' : '') +
+      (state.selected.size ? ' · ' + [...state.selected.values()].map(values =>
+        values.size === 1 ? [...values][0] : values.size + ' selected').join(' / ') : ' · All resources');
+    browser.querySelector('.resource-preview-count').textContent =
+      'Showing ' + Math.min(visible, state.limit) + ' of ' + visible + ' matching records';
+    browser.querySelector('.download-resources').disabled = visible === 0;
+    browser.querySelector('.clear-breakdown').disabled = state.selected.size === 0 && !term;
+    browser.querySelector('.breakdown-empty').hidden = visible !== 0;
+    browser.querySelectorAll('[data-dimension]').forEach(chart => {
+      const key = chart.dataset.dimension;
+      const groups = new Map();
+      state.rows.filter(row => matches(row, key)).forEach(row => {
+        const value = row.dataset[key];
+        const group = groups.get(value) || {total: 0, count: 0, unknown: 0};
+        group.count++;
+        if (row.dataset.amount !== '') group.total += Number(row.dataset.amount);
+        else group.unknown++;
+        groups.set(value, group);
+      });
+      const stack = state.drill.get(key) || [];
+      const subset = stack.at(-1);
+      const entries = [...groups].filter(([value]) => !subset || subset.includes(value))
+        .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]));
+      drawColumns(chart, entries, state.tones.get(key), state.selected.get(key), stack.length);
+    });
+    return visible;
+  }
+  function filter() {
+    const term = search.value.toLocaleLowerCase().trim();
+    let matches = 0;
+    const panel = panels.find(p => !p.hidden);
+    for (const browser of panel.querySelectorAll('.resource-browser')) matches += updateBrowser(browser, term);
+    for (const row of panel.querySelectorAll('tbody tr')) {
+      if (row.closest('.resource-browser')) continue;
+      row.hidden = !row.textContent.toLocaleLowerCase().includes(term);
+      if (!row.hidden) matches++;
+    }
+    for (const card of panel.querySelectorAll('.decision-card')) {
+      const job = panel.dataset.jobFilter || '';
+      card.closest('li').hidden = (job && card.dataset.job !== job) ||
+        !card.textContent.toLocaleLowerCase().includes(term);
+      if (term && !card.closest('li').hidden) matches++;
+    }
+    count.textContent = term ? matches + ' matching rows in this section' : '';
+  }
+  document.querySelectorAll('[data-job-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      const panel = button.closest('[role="tabpanel"]');
+      panel.dataset.jobFilter = button.dataset.jobFilter;
+      panel.querySelectorAll('[data-job-filter]').forEach(chip =>
+        chip.setAttribute('aria-pressed', String(chip === button)));
+      filter();
+    });
+  });
+  document.querySelectorAll('.copy-finding').forEach(button => {
+    button.addEventListener('click', () => {
+      const card = button.closest('.decision-card');
+      const status = card.querySelector('.copy-status');
+      const fallback = card.querySelector('.copy-fallback');
+      const text = fallback.querySelector('textarea');
+      const done = copied => {
+        fallback.hidden = copied;
+        status.textContent = copied ? 'Copied' : 'Press Ctrl+C to copy';
+        if (!copied) { text.value = button.dataset.copy; text.focus(); text.select(); }
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(button.dataset.copy).then(() => done(true), () => done(false));
+      } else {
+        done(false);
+      }
+    });
+  });
+  function select(index, focus) {
+    stopChartAnimations();
+    tabs.forEach((tab, i) => {
+      const active = i === index;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      panels[i].hidden = !active;
+    });
+    sectionSelect.value = String(index);
+    if (focus) tabs[index].focus();
+    filter();
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(index, false));
+    tab.addEventListener('keydown', event => {
+      let next;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      if (next !== undefined) { event.preventDefault(); select(next, true); }
+    });
+  });
+  sectionSelect.addEventListener('change', () => select(Number(sectionSelect.value), false));
+  search.addEventListener('input', filter);
+  document.getElementById('clear-report-filters').addEventListener('click', () => {
+    search.value = '';
+    browsers.forEach(state => { state.selected.clear(); state.drill.clear(); });
+    document.querySelectorAll('[role="tabpanel"]').forEach(panel => { delete panel.dataset.jobFilter; });
+    document.querySelectorAll('[data-job-filter]').forEach(chip =>
+      chip.setAttribute('aria-pressed', String(chip.dataset.jobFilter === '')));
+    filter();
+  });
+  document.querySelectorAll('[data-browse-services]').forEach(button => {
+    button.addEventListener('click', () => {
+      search.value = '';
+      select(tabs.findIndex(tab => tab.id === 'tab-explorer'), false);
+      const dropdown = document.querySelector('#panel-explorer .resource-filter[data-filter="d0"]');
+      if (dropdown) { dropdown.open = true; dropdown.querySelector('summary').focus(); }
+    });
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-browse-services]')) return;
+    document.querySelectorAll('.resource-filter[open]').forEach(dropdown => {
+      if (!dropdown.contains(event.target)) dropdown.open = false;
+    });
+  });
+  document.getElementById('print-report').addEventListener('click', () => {
+    if (window.self === window.top) { window.print(); return; }
+    printing = true;
+    stopChartAnimations();
+    document.documentElement.classList.add('report-print-view');
+    document.getElementById('print-help').hidden = false;
+    document.getElementById('close-print-view').focus();
+  });
+  document.getElementById('close-print-view').addEventListener('click', () => {
+    printing = false;
+    document.documentElement.classList.remove('report-print-view');
+    document.getElementById('print-help').hidden = true;
+    document.getElementById('print-report').focus();
+  });
+  let printDetails = null;
+  window.addEventListener('beforeprint', () => {
+    printing = true;
+    stopChartAnimations();
+    if (printDetails !== null) return;
+    printDetails = [...document.querySelectorAll('.resource-identity:not([open])')];
+    printDetails.forEach(detail => { detail.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    printing = false;
+    printDetails?.forEach(detail => { detail.open = false; });
+    printDetails = null;
+  });
+  const historyData = document.getElementById('cost-history-data');
+  if (historyData) {
+    const range = document.getElementById('history-range');
+    const custom = document.getElementById('history-custom');
+    const startInput = document.getElementById('history-start');
+    const endInput = document.getElementById('history-end');
+    const error = document.getElementById('history-error');
+    const period = document.getElementById('history-period');
+    const history = JSON.parse(historyData.textContent);
+    const baseTime = Date.parse(history.window[0] + 'T00:00:00Z');
+    const dayMs = 86400000;
+    const dayLabel = day => new Date(baseTime + day * dayMs).toISOString().slice(0, 10);
+    const offset = value => {
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return null;
+      const time = Date.parse(value + 'T00:00:00Z');
+      if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value) return null;
+      return (time - baseTime) / dayMs;
+    };
+    const showError = message => { error.textContent = message; error.hidden = false; };
+    if (typeof BigInt !== 'function') {
+      showError('This browser cannot calculate historical costs. The saved 30-day view remains available.');
+    } else {
+      const zero = BigInt(0), two = BigInt(2);
+      const factor = BigInt(10) ** BigInt(history.scale - 2);
+      const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
+      const overview = history.overview.rows.map(([day, service, group, amount]) =>
+        [day, service, group, BigInt(amount)]);
+      const series = history.explorer.map(record => record.map(([day, amount]) => [day, BigInt(amount)]));
+      const costBrowser = document.querySelector('#panel-explorer .resource-browser');
+      const costState = browsers.get(costBrowser);
+      let appliedOption = '30';
+      function cents(amount) {
+        const negative = amount < zero;
+        const magnitude = negative ? -amount : amount;
+        let value = magnitude / factor;
+        if ((magnitude % factor) * two >= factor) value += BigInt(1);
+        if (value > maxSafe) throw new RangeError('The selected cost totals exceed this browser’s exact range.');
+        return Number(negative ? -value : value);
+      }
+      function add(map, key, amount) {
+        map.set(key, (map.get(key) || zero) + amount);
+      }
+      function ranked(map, names) {
+        return [...map].sort((a, b) => {
+          if (a[1] !== b[1]) return a[1] > b[1] ? -1 : 1;
+          const first = names[a[0]].toLocaleLowerCase(), second = names[b[0]].toLocaleLowerCase();
+          return first < second ? -1 : first > second ? 1 : 0;
+        }).slice(0, 15).map(([key, amount]) => ({key, cents: cents(amount)}));
+      }
+      function calculate(first, last) {
+        const daily = new Map(), services = new Map(), groups = new Map();
+        let total = zero;
+        overview.forEach(([day, service, group, amount]) => {
+          if (day < first || day > last) return;
+          total += amount;
+          add(daily, day, amount); add(services, service, amount); add(groups, group, amount);
+        });
+        const resources = series.map(record => {
+          let sum = zero, present = false;
+          record.forEach(([day, amount]) => {
+            if (day >= first && day <= last) { sum += amount; present = true; }
+          });
+          return {present, cents: cents(sum)};
+        });
+        let magnitude = 0;
+        resources.forEach(item => {
+          magnitude += Math.abs(item.cents);
+          if (!Number.isSafeInteger(magnitude)) {
+            throw new RangeError('The selected resource totals exceed this browser’s exact range.');
+          }
+        });
+        return {
+          total: cents(total),
+          daily: [...daily].sort((a, b) => a[0] - b[0]).map(([day, amount]) => ({day, cents: cents(amount)})),
+          services: ranked(services, history.overview.services.map(item => item.name)),
+          groups: ranked(groups, history.overview.groups),
+          resources
+        };
+      }
+      function appendRow(tbody, values) {
+        const row = document.createElement('tr');
+        values.forEach(value => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        tbody.append(row);
+      }
+      function empty(container, message) {
+        const section = document.createElement('section');
+        const paragraph = document.createElement('p');
+        paragraph.className = 'empty';
+        paragraph.textContent = message;
+        section.append(paragraph);
+        container.replaceChildren(section);
+      }
+      function drawTrend(daily) {
+        const slot = document.getElementById('history-trend-slot');
+        if (!daily.length) { empty(slot, 'No daily cost records for the selected dates.'); return; }
+        const open = slot.querySelector('.chart-data')?.open || false;
+        const content = document.getElementById('history-trend-template').content.cloneNode(true);
+        content.querySelector('.chart-data').open = open;
+        content.querySelector('.chart-count').textContent = daily.length + ' data points';
+        const values = daily.map(item => item.cents / 100);
+        const low = Math.min(0, ...values), high = Math.max(0, ...values), span = high - low || 1;
+        const axis = value => {
+          if (value === 0) return '0';
+          if (Math.abs(value) >= 1) return value.toLocaleString('en-US', {maximumFractionDigits: 2});
+          return Number(value.toPrecision(4)).toString();
+        };
+        content.querySelectorAll('.chart-ticks span').forEach((tick, index) => {
+          tick.textContent = axis([high, low + (high - low) / 2, low][index]);
+        });
+        const labels = content.querySelector('.chart-x-labels');
+        labels.replaceChildren();
+        [daily[0].day, ...(daily.length > 1 ? [daily[daily.length - 1].day] : [])].forEach(day => {
+          const label = document.createElement('span');
+          label.textContent = dayLabel(day);
+          labels.append(label);
+        });
+        const svg = content.querySelector('figure svg');
+        svg.querySelectorAll('polyline, circle, .chart-baseline').forEach(shape => shape.remove());
+        const ns = 'http://www.w3.org/2000/svg';
+        if (low < 0 && high > 0) {
+          const baseline = document.createElementNS(ns, 'line');
+          const y = 152 - (0 - low) / span * 144;
+          [['x1', 8], ['x2', 792], ['y1', y], ['y2', y], ['class', 'chart-baseline'],
+           ['vector-effect', 'non-scaling-stroke']].forEach(([name, value]) => baseline.setAttribute(name, value));
+          svg.append(baseline);
+        }
+        const coordinates = values.map((value, index) => [
+          values.length === 1 ? 400 : 8 + index * 784 / (values.length - 1),
+          152 - (value - low) / span * 144
+        ]);
+        const line = document.createElementNS(ns, 'polyline');
+        line.setAttribute('points', coordinates.map(point => point.join(',')).join(' '));
+        line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor');
+        line.setAttribute('stroke-width', '3'); line.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.append(line);
+        if (coordinates.length <= 31) coordinates.forEach(([x, y]) => {
+          const dot = document.createElementNS(ns, 'circle');
+          dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', 3);
+          dot.setAttribute('fill', 'currentColor'); svg.append(dot);
+        });
+        const tbody = content.querySelector('.chart-data tbody');
+        tbody.replaceChildren();
+        daily.forEach(item => appendRow(tbody, [dayLabel(item.day), money(item.cents)]));
+        slot.replaceChildren(content);
+      }
+      function drawServices(items) {
+        const slot = document.getElementById('history-services-slot');
+        const open = slot.querySelector('.chart-data')?.open || false;
+        const content = document.getElementById('history-services-template').content.cloneNode(true);
+        const chart = content.querySelector('.service-chart');
+        const list = content.querySelector('.service-bars');
+        const details = content.querySelector('.chart-data');
+        details.open = open;
+        const tbody = details.querySelector('tbody');
+        list.replaceChildren(); tbody.replaceChildren();
+        const maximum = Math.max(1, ...items.map(item => Math.abs(item.cents)));
+        items.forEach(item => {
+          const service = history.overview.services[item.key];
+          const li = document.createElement('li');
+          li.className = 'chart-tone-' + service.tone;
+          const symbol = document.createElement('span'); symbol.className = 'service-symbol';
+          const ns = 'http://www.w3.org/2000/svg';
+          const icon = document.createElementNS(ns, 'svg');
+          icon.setAttribute('class', 'icon'); icon.setAttribute('aria-hidden', 'true');
+          icon.setAttribute('focusable', 'false');
+          const use = document.createElementNS(ns, 'use');
+          use.setAttribute('href', '#' + service.icon); icon.append(use); symbol.append(icon);
+          const name = document.createElement('span');
+          name.className = 'service-label'; name.textContent = service.name;
+          const amount = document.createElement('strong'); amount.textContent = money(item.cents);
+          const meter = document.createElement('meter');
+          meter.min = 0; meter.max = maximum; meter.value = Math.abs(item.cents);
+          meter.setAttribute('aria-label', service.name + ' cost magnitude in USD cents');
+          li.append(symbol, name, amount, meter); list.append(li);
+          appendRow(tbody, [service.name, money(item.cents)]);
+        });
+        if (!items.length) {
+          list.hidden = true; details.hidden = true;
+          const message = document.createElement('p');
+          message.className = 'empty'; message.textContent = 'No service cost rows for the selected dates.';
+          chart.append(message);
+        }
+        slot.replaceChildren(content);
+      }
+      function drawGroups(items) {
+        const slot = document.getElementById('history-groups-slot');
+        const content = document.getElementById('history-groups-template').content.cloneNode(true);
+        const table = content.querySelector('.table-wrap');
+        const tbody = table.querySelector('tbody');
+        tbody.replaceChildren();
+        items.forEach(item => appendRow(tbody, [history.overview.groups[item.key], money(item.cents)]));
+        if (!items.length) {
+          table.hidden = true;
+          const message = document.createElement('p');
+          message.className = 'empty'; message.textContent = 'No resource-group cost rows for the selected dates.';
+          content.querySelector('section').append(message);
+        }
+        slot.replaceChildren(content);
+      }
+      function applyRange(first, last, option) {
+        let result;
+        try { result = calculate(first, last); }
+        catch (failure) {
+          if (!(failure instanceof RangeError)) throw failure;
+          showError(failure.message);
+          return false;
+        }
+        const start = dayLabel(first), end = dayLabel(last);
+        const metrics = document.querySelectorAll('#panel-overview .metric');
+        metrics[0].querySelector('.metric-label').textContent =
+          option === '30' ? '30-day spend' : option === '90' ? '90-day spend' : 'Selected-period spend';
+        metrics[0].querySelector('.metric-value').textContent = money(result.total);
+        metrics[1].querySelector('.metric-value').textContent = String(result.daily.length);
+        metrics[2].querySelector('.metric-value').textContent = String(result.services.length);
+        drawTrend(result.daily); drawServices(result.services); drawGroups(result.groups);
+        costState.rows.forEach(row => {
+          const item = result.resources[Number(row.dataset.historyIndex)];
+          const detail = row.nextElementSibling;
+          row.dataset.periodPresent = String(item.present);
+          row.dataset.amount = String(item.cents);
+          row.dataset.search = row.dataset.searchBase + ' ' + money(item.cents);
+          row.querySelector('.resource-cost').textContent = money(item.cents);
+          detail.querySelector('.resource-detail-cost').textContent = money(item.cents);
+          row.classList.toggle('period-inactive', !item.present);
+          detail.classList.toggle('period-inactive', !item.present);
+        });
+        costState.rows.sort((a, b) => {
+          const present = Number(b.dataset.periodPresent === 'true') - Number(a.dataset.periodPresent === 'true');
+          return present || Number(b.dataset.amount) - Number(a.dataset.amount) ||
+            Number(a.dataset.historyIndex) - Number(b.dataset.historyIndex);
+        });
+        const pairs = costState.rows.map(row => [row, row.nextElementSibling]);
+        const tbody = costBrowser.querySelector('tbody');
+        pairs.forEach(([row, detail]) => tbody.append(row, detail));
+        updateBrowser(costBrowser, '');
+        period.textContent = start + ' to ' + end + ' UTC';
+        ['overview', 'explorer'].forEach(id => {
+          document.querySelector('#panel-' + id + ' .source-period').textContent = start + ' to ' + end + ' UTC';
+        });
+        document.querySelectorAll('#coverage-source tbody tr').forEach(row => {
+          if (['Overview', 'Cost explorer'].includes(row.cells[0].textContent)) {
+            row.cells[4].textContent = start + ' to ' + end + ' UTC';
+          }
+        });
+        startInput.value = start; endInput.value = end;
+        error.hidden = true; appliedOption = option;
+        filter();
+        return true;
+      }
+      range.disabled = false;
+      range.addEventListener('change', () => {
+        error.hidden = true;
+        custom.hidden = range.value !== 'custom';
+        if (range.value === 'custom') { startInput.focus(); return; }
+        const last = offset(history.window[1]);
+        const first = range.value === '90' ? 0 : last - 29;
+        if (!applyRange(first, last, range.value)) {
+          range.value = appliedOption;
+          custom.hidden = appliedOption !== 'custom';
+        }
+      });
+      document.getElementById('history-apply').addEventListener('click', () => {
+        const first = offset(startInput.value), last = offset(endInput.value);
+        if (first === null || last === null || first < 0 || last > 89 || first > last) {
+          showError('Choose valid UTC dates within the saved 90-day history, with From on or before To.');
+          return;
+        }
+        applyRange(first, last, 'custom');
+      });
+    }
+  }
+  if ('IntersectionObserver' in window && Element.prototype.animate) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting || entry.target.closest('[role="tabpanel"]')?.hidden ||
+            printing || window.matchMedia('print').matches) return;
+        observer.unobserve(entry.target);
+        animateChart(entry.target);
+      });
+    });
+    document.querySelectorAll('.chart-panel, .service-bars, .breakdown-chart').forEach(chart => observer.observe(chart));
+  }
+  select(0, false);
+  document.documentElement.classList.add('dashboard-enhanced');
+})();
+</script>
